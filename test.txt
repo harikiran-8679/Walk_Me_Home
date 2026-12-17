@@ -1,0 +1,422 @@
+00:00 +0: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart
+lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    _merged = controller;
+              ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    return controller.stream;
+           ^^^^^^^^^^
+00:00 +0 -1: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart [E]
+  Failed to load "/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart":
+  Compilation failed for testPath=/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart: lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      _merged = controller;
+                ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      return controller.stream;
+             ^^^^^^^^^^
+  .
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1021:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 816:35                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 810:35                      _CustomZone.run
+  dart:async/zone.dart 702:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 743:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.heartbeatInterval,
+             ^^^^^^^^^^^^^^^^^
+lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.journeyCheckInInterval,
+             ^^^^^^^^^^^^^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    _merged = controller;
+              ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    return controller.stream;
+           ^^^^^^^^^^
+00:00 +0 -2: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/journey_controller_test.dart [E]
+  Failed to load "/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/journey_controller_test.dart":
+  Compilation failed for testPath=/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/journey_controller_test.dart: lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.heartbeatInterval,
+               ^^^^^^^^^^^^^^^^^
+  lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.journeyCheckInInterval,
+               ^^^^^^^^^^^^^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      _merged = controller;
+                ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      return controller.stream;
+             ^^^^^^^^^^
+  .
+00:00 +0 -2: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart [E]
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1021:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 816:35                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 810:35                      _CustomZone.run
+  dart:async/zone.dart 702:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 743:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    _merged = controller;
+              ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    return controller.stream;
+           ^^^^^^^^^^
+lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.heartbeatInterval,
+             ^^^^^^^^^^^^^^^^^
+lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.journeyCheckInInterval,
+             ^^^^^^^^^^^^^^^^^^^^^^
+00:00 +0 -3: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/emergency_controller_test.dart [E]
+  Failed to load "/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/emergency_controller_test.dart":
+  Compilation failed for testPath=/Users/harikiran/Downloads/SevaFirst/Prototype/test/features/emergency_controller_test.dart: lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      _merged = controller;
+                ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      return controller.stream;
+             ^^^^^^^^^^
+  lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.heartbeatInterval,
+               ^^^^^^^^^^^^^^^^^
+  lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.journeyCheckInInterval,
+               ^^^^^^^^^^^^^^^^^^^^^^
+  .
+00:00 +0 -3: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart [E]
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1021:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 816:35                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 810:35                      _CustomZone.run
+  dart:async/zone.dart 702:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 743:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+    final controller = StreamController<double>.broadcast(
+          ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+            controller.add,
+            ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+        _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                      ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    _merged = controller;
+              ^^^^^^^^^^
+lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+ - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+    return controller.stream;
+           ^^^^^^^^^^
+lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.heartbeatInterval,
+             ^^^^^^^^^^^^^^^^^
+lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+ - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+Try accessing using ?. instead.
+      config.journeyCheckInInterval,
+             ^^^^^^^^^^^^^^^^^^^^^^
+00:00 +0 -4: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/widget_test.dart [E]
+  Failed to load "/Users/harikiran/Downloads/SevaFirst/Prototype/test/widget_test.dart":
+  Compilation failed for testPath=/Users/harikiran/Downloads/SevaFirst/Prototype/test/widget_test.dart: lib/data/sensors/demo_motion_service.dart:27:13: Error: Local variable 'controller' can't be referenced before it is declared.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: Local variable 'controller' can't be referenced before it is declared.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:23:11: Context: This is the declaration of the variable 'controller'.
+      final controller = StreamController<double>.broadcast(
+            ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:27:13: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+              controller.add,
+              ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:33:55: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+          _subscriptions.add(_demoSamples.stream.listen(controller.add));
+                                                        ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:37:15: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      _merged = controller;
+                ^^^^^^^^^^
+  lib/data/sensors/demo_motion_service.dart:38:12: Error: The getter 'controller' isn't defined for the type 'DemoMotionService'.
+   - 'DemoMotionService' is from 'package:walk_me_home/data/sensors/demo_motion_service.dart' ('lib/data/sensors/demo_motion_service.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+      return controller.stream;
+             ^^^^^^^^^^
+  lib/features/journey/journey_controller.dart:269:14: Error: Property 'heartbeatInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.heartbeatInterval,
+               ^^^^^^^^^^^^^^^^^
+  lib/features/journey/journey_controller.dart:273:14: Error: Property 'journeyCheckInInterval' cannot be accessed on 'SafetyConfig?' because it is potentially null.
+   - 'SafetyConfig' is from 'package:walk_me_home/core/constants/safety_config.dart' ('lib/core/constants/safety_config.dart').
+  Try accessing using ?. instead.
+        config.journeyCheckInInterval,
+               ^^^^^^^^^^^^^^^^^^^^^^
+  .
+00:00 +0 -4: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart [E]
+  Error: The Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 34:3  throwToolExit
+  package:flutter_tools/src/compile.dart 1021:11   DefaultResidentCompiler._compile.<fn>
+  dart:async/zone_root.dart 48:47                  _rootRunUnary
+  dart:async/zone.dart 816:35                      _CustomZone.runUnary
+  dart:async/future_impl.dart 948:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 977:13               Future._propagateToListeners
+  dart:async/future_impl.dart 862:9                Future._propagateToListeners
+  dart:async/future_impl.dart 720:5                Future._completeWithValue
+  dart:async/future_impl.dart 804:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone_root.dart 35:13                  _rootRun
+  dart:async/zone.dart 810:35                      _CustomZone.run
+  dart:async/zone.dart 702:7                       _CustomZone.runGuarded
+  dart:async/zone.dart 743:23                      _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:35         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
+  
+00:00 +0 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/heartbeat_monitor_test.dart: HeartbeatMonitor (server-side dead-man's switch) raises needsConfirmation after 3 missed heartbeats when the phone goes silent
+00:00 +1 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/heartbeat_monitor_test.dart: HeartbeatMonitor (server-side dead-man's switch) low battery flagged before silence raises batteryDied only
+00:00 +2 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/heartbeat_monitor_test.dart: HeartbeatMonitor (server-side dead-man's switch) a new heartbeat resets missed count and re-arms the signal
+00:00 +3 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/heartbeat_monitor_test.dart: HeartbeatMonitor (server-side dead-man's switch) ignores heartbeats for a different session
+00:00 +4 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/mock_wearable_service_test.dart: demo band emits button and low-battery events through the interface
+00:00 +5 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/mock_volunteer_directory_test.dart: 300 m returns only the closest verified volunteers
+00:00 +6 -4: /Users/harikiran/Downloads/SevaFirst/Prototype/test/data/mock_volunteer_directory_test.dart: 500 m widens the circle and fixed responders are separate
+00:00 +7 -4: Some tests failed.
+
+Failing tests:
+  /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/emergency_controller_test.dart: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/emergency_controller_test.dart
+  /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/guardian_controller_test.dart
+  /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/journey_controller_test.dart: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/features/journey_controller_test.dart
+  /Users/harikiran/Downloads/SevaFirst/Prototype/test/widget_test.dart: loading /Users/harikiran/Downloads/SevaFirst/Prototype/test/widget_test.dart

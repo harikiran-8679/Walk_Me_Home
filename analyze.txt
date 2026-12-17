@@ -1,0 +1,13 @@
+Analyzing Prototype...                                          
+
+  error • Local variable 'controller' can't be referenced before it is declared. Try moving the declaration to before the first use, or renaming the local variable so that it doesn't hide a name from an enclosing scope • lib/data/sensors/demo_motion_service.dart:27:13 • referenced_before_declaration
+  error • Local variable 'controller' can't be referenced before it is declared. Try moving the declaration to before the first use, or renaming the local variable so that it doesn't hide a name from an enclosing scope • lib/data/sensors/demo_motion_service.dart:33:55 • referenced_before_declaration
+warning • Unused import: '../../core/widgets/app_card.dart'. Try removing the import directive • lib/features/demo_panel/demo_control_panel.dart:9:8 • unused_import
+  error • The getter 'demoScenarios' isn't defined for the type 'AppRoutes'. Try importing the library that defines 'demoScenarios', correcting the name to the name of an existing getter, or defining a getter or field named 'demoScenarios' • lib/features/demo_panel/demo_control_panel.dart:317:44 • undefined_getter
+  error • The getter 'demoMetrics' isn't defined for the type 'AppRoutes'. Try importing the library that defines 'demoMetrics', correcting the name to the name of an existing getter, or defining a getter or field named 'demoMetrics' • lib/features/demo_panel/demo_control_panel.dart:329:44 • undefined_getter
+  error • The getter 'label' isn't defined for the type 'AlertKind'. Try importing the library that defines 'label', correcting the name to the name of an existing getter, or defining a getter or field named 'label' • lib/features/demo_panel/metrics_screen.dart:71:47 • undefined_getter
+  error • The getter 'label' isn't defined for the type 'AlertTrigger'. Try importing the library that defines 'label', correcting the name to the name of an existing getter, or defining a getter or field named 'label' • lib/features/demo_panel/metrics_screen.dart:75:50 • undefined_getter
+  error • The property 'heartbeatInterval' can't be unconditionally accessed because the receiver can be 'null'. Try making the access conditional (using '?.') or adding a null check to the target ('!') • lib/features/journey/journey_controller.dart:269:14 • unchecked_use_of_nullable_value
+  error • The property 'journeyCheckInInterval' can't be unconditionally accessed because the receiver can be 'null'. Try making the access conditional (using '?.') or adding a null check to the target ('!') • lib/features/journey/journey_controller.dart:273:14 • unchecked_use_of_nullable_value
+
+9 issues found. (ran in 2.3s)
