@@ -39,9 +39,8 @@ class ScenarioRunnerScreen extends ConsumerWidget {
                   Text('Guided demo scenarios', style: textTheme.headlineSmall),
                   const SizedBox(height: 4),
                   Text(
-                    'Each scenario drives the demo band, phone, or internet '
-                    'simulation and narrates the result. Alerts stay active '
-                    'until you stand them down with PIN 1234.',
+                    'Each run checks simulated events. Stand down active alerts with PIN 1234. '
+                    'Stopping a run only stops verification.',
                     style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: 14),

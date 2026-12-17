@@ -8,6 +8,7 @@ import 'package:walk_me_home/core/providers/app_providers.dart';
 import 'package:walk_me_home/data/cloud/mock_cloud.dart';
 import 'package:walk_me_home/data/local/key_value_store.dart';
 import 'package:walk_me_home/features/demo_panel/demo_control_panel.dart';
+import 'package:walk_me_home/features/demo_panel/scenario_runner.dart';
 import 'package:walk_me_home/features/emergency/emergency_screen.dart';
 import 'package:walk_me_home/features/journey/journey_controller.dart';
 
@@ -168,8 +169,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Emergency active'), findsOneWidget);
     expect(find.textContaining('Scenario A ·'), findsOneWidget);
-    await tester.tap(find.text('Stop'));
-    await tester.pumpAndSettle();
+    expect(find.text('PASS'), findsOneWidget);
     await tester.tap(find.text('Dismiss'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Scenario A ·'), findsNothing);
@@ -177,4 +177,59 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 6));
   });
+
+  testWidgets('Stop ends verification without standing down a pending SOS', (
+    tester,
+  ) async {
+    await launch(tester);
+    await openPanel(tester);
+    await panelTap(tester, 'Open Scenario Runner');
+    final run = find.text('Run scenario').first;
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('FAIL'), findsOneWidget);
+    expect(find.text('Send SOS now'), findsOneWidget);
+    await tester.tap(find.text('Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Scenario A ·'), findsNothing);
+    expect(find.byType(EmergencyScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+    'cancellation and duress return to a non-emergency route with stored results',
+    (tester) async {
+      final container = await launch(tester);
+      await openPanel(tester);
+      await panelTap(tester, 'Open Scenario Runner');
+      final runner = container.read(scenarioRunnerProvider.notifier);
+      runner.start(DemoScenarioId.eAccidentalPress);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('PASS'), findsOneWidget);
+      expect(find.byType(EmergencyScreen), findsNothing);
+      runner.start(DemoScenarioId.fDuressPin);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('PASS'), findsOneWidget);
+      expect(find.byType(EmergencyScreen), findsNothing);
+      await tester.tap(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back to home'));
+      await tester.pumpAndSettle();
+      await openPanel(tester);
+      await panelTap(tester, 'Open Metrics');
+      expect(find.text('Last run · Scenario F · PASS'), findsOneWidget);
+      expect(find.text('Scenario E · PASS'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 }

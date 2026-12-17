@@ -4,8 +4,8 @@
 
 Team YUKTHI · SEVA First Innovation Challenge 2026
 
-> **Current build status: Stage 3 (triggers, dead-man's switch, escalation, emergency screen, guardian view).**
-> The Demo Control Panel, Scenario Runner, metrics, and P1 features are not built yet.
+> **Stage 4 is complete.** The Demo Control Panel, Scenario Runner and Metrics are available on `stage4-wip`.
+> [Run the six scenarios](#stage-4-demo-guide). All deliveries, including 112 and SMS, are simulated.
 > See [Current status](#current-status) and [Not yet implemented](#not-yet-implemented).
 
 ---
@@ -16,6 +16,7 @@ Team YUKTHI · SEVA First Innovation Challenge 2026
 2. [Quick start](#quick-start)
 3. [How the app is organized](#how-the-app-is-organized)
 4. [Implemented features and how they work](#implemented-features-and-how-they-work)
+   - [Stage 4 demo guide](#stage-4-demo-guide)
 5. [Safety timings](#safety-timings)
 6. [Android setup](#android-setup)
 7. [BLE hardware guide](#ble-hardware-guide)
@@ -34,14 +35,14 @@ Team YUKTHI · SEVA First Innovation Challenge 2026
 | Stage 1 | Project setup, theme, domain models, service interfaces, mocks, BLE stub, MockCloud, HeartbeatMonitor | **Complete** |
 | Stage 2 | Onboarding, home, guardians, journey, check-ins | **Complete** |
 | Stage 3 | Triggers, dead-man's switch flow, escalation engine, emergency screen, guardian view | **Complete** |
-| Stage 4 | Demo Control Panel, Scenario Runner, metrics | Not started; no Dart files yet |
+| Stage 4 | Demo Control Panel, Scenario Runner, metrics | **Complete** |
 | Stage 5 | P1 features, full run guide, final hardware guide | Not started; no Dart files yet |
 
-**What works today in code:** the service layer, data layer, and the Stage 2 and Stage 3 screens. Band events, server-side heartbeat monitoring, simulated alerts with SMS fallback, the simulated GPS route, and the volunteer directory work and have tests. Onboarding, Home, Guardians, Journey mode, triggers, the 5 s cancel window, the dead-man confirm flow, the three-tier escalation engine, the emergency screen, and the guardian view are built and wired.
+The prototype simulates the band, cloud monitor, alert gateway, volunteer directory and GPS route locally. The demo uses the same journey and emergency controllers as manual triggers.
 
-**What you see when you run the app:** three onboarding screens, then Home with band status, hold-to-SOS, journey card, guardians, guardian view, and the demo badge. From Home you can manage 2 to 3 guardians (saved on the phone), start a journey, and open the guardian view. A journey shows an offline route map, ETA, heartbeats, check-in reminders, hold-to-SOS, and an arrival button. A band double press, band long press, hold-to-SOS (2 s), or shake starts a 5 s cancel window on the emergency screen. PIN 1234 cancels; PIN 1122 looks like a cancel and sends a silent alert. When the cloud monitor misses heartbeats, an "Are you OK?" prompt runs its confirm window. Alerts escalate in three tiers. The Demo Control Panel and Scenario Runner are not built yet.
+**What you see when you run the app:** three onboarding screens, then Home with band status, hold-to-SOS, journey card, guardians, guardian view, and the demo badge. From Home you can manage 2 to 3 guardians (saved on the phone), start a journey, and open the guardian view. A journey shows an offline route map, ETA, heartbeats, check-in reminders, hold-to-SOS, and an arrival button. A band double press, band long press, hold-to-SOS (2 s), or shake starts a 5 s cancel window on the emergency screen. PIN 1234 cancels; PIN 1122 looks like a cancel and sends a silent alert. When the cloud monitor misses heartbeats, an "Are you OK?" prompt runs its confirm window. Alerts escalate in three tiers. Tap the Home logo or title five times to open the demo drawer.
 
-This README documents only what is actually in the workspace. The [Not yet implemented](#not-yet-implemented) section lists the missing P0 and P1 features without softening the status.
+See [Stage 4 demo guide](#stage-4-demo-guide) for the judge walkthrough and [Not yet implemented](#not-yet-implemented) for product limitations.
 
 ---
 
@@ -162,7 +163,7 @@ Feature controllers
 - Every backend action goes through `CloudService`. The server-side heartbeat monitor sits behind that interface.
 - The band implementation is chosen in one place: `AppConfig.useMockWearable`.
 - Features in later stages must use the providers in `lib/core/providers/app_providers.dart`, not the concrete mock classes.
-- The Demo Control Panel and Scenario Runner are the only future code allowed to drive `MockWearableService` simulation methods.
+- Only demo tooling may drive the simulated wearable through `mockWearableServiceProvider`.
 - No code sends real SMS, calls, or alerts.
 
 ---
@@ -173,22 +174,22 @@ Feature controllers
 
 | Capability | Main files | What is real now | What is not there yet |
 | --- | --- | --- | --- |
-| Band hardware abstraction | `lib/domain/services/wearable_service.dart`, `lib/domain/models/wearable_event.dart`, `wearable_status.dart` | Full interface, event types, status model, LED patterns, band press listeners in the emergency controller | Real BLE hardware testing; Demo Control Panel and Scenario Runner (Stage 4) |
-| Simulated demo band | `lib/data/mock/mock_wearable_service.dart` | Working event and status streams, demo drivers; button presses drive the SOS cancel window | Demo Control Panel shake and press buttons, Scenario Runner |
+| Band hardware abstraction | `lib/domain/services/wearable_service.dart`, `lib/domain/models/wearable_event.dart`, `wearable_status.dart` | Full interface, event types, status model, LED patterns, band press listeners in the emergency controller | Real BLE hardware testing |
+| Simulated demo band | `lib/data/mock/mock_wearable_service.dart` | Working event and status streams, demo drivers; button presses drive the SOS cancel window | Physical band integration |
 | BLE band stub | `lib/data/ble/ble_constants.dart`, `ble_wearable_service.dart` | Compiling scan, connect, notify, read, and write code | Real firmware UUIDs, permission prompts, hardware testing |
-| Server-side heartbeat monitor | `lib/data/cloud/heartbeat_monitor.dart` | Own timer, missed count, dead-man signals, tests, wired to the "Are you OK?" prompt, battery notice, and escalation | Demo "phone off" control (Stage 4); real backend |
-| Emergency flow and triggers | `lib/features/emergency/` | Band double press and long press, hold-to-SOS 2 s, shake 2.7 g × 3 / 900 ms, duress PIN 1122, 5 s cancel window, dead-man confirm flow, battery-died notice, Tier 1 to 3 escalation, emergency screen | Simulated shake and phone-off buttons (Stage 4), local notifications, sound and vibration patterns, calculator lock screen (Stage 5) |
+| Server-side heartbeat monitor | `lib/data/cloud/heartbeat_monitor.dart` | Own timer, missed count, dead-man signals, tests, wired to the "Are you OK?" prompt, battery notice, and escalation | Real backend |
+| Emergency flow and triggers | `lib/features/emergency/` | Band double press and long press, hold-to-SOS 2 s, shake 2.7 g × 3 / 900 ms, duress PIN 1122, 5 s cancel window, dead-man confirm flow, battery-died notice, Tier 1 to 3 escalation, emergency screen | Local notifications, sound, vibration and calculator lock screen |
 | Guardian view | `lib/features/guardian_view/guardian_view_screen.dart` | Status, live map, shared and hidden guardians, last heartbeat, audio placeholder, plain message, tiers, deliveries, demo-only response buttons | Real guardian app and backend |
 | Onboarding | `lib/features/onboarding/onboarding_screen.dart` | 3 pages (welcome, how it works, guardian circle), completion flag | Runtime permission requests |
-| Home | `lib/features/home/home_screen.dart` | Band status card, hold-to-SOS card, silent-alert card, journey card, guardian summary, guardian view button, explainer | Demo Control Panel entry (Stage 4) |
+| Home | `lib/features/home/home_screen.dart` | Band status card, hold-to-SOS card, silent-alert card, journey card, guardian summary, guardian view button, explainer | Optional status ring |
 | Journey mode | `lib/features/journey/` | Setup, offline map, ETA, phone heartbeat sender, check-in reminders, hold-to-SOS and silent-alert cards, arrive/end | Online map tiles, real GPS source |
 | Persistence | `lib/data/local/key_value_store.dart`, `lib/data/repositories/guardian_repository.dart` | Guardians, onboarding flag, and speed saved with `shared_preferences` | Settings and full data deletion |
 | Mock backend | `lib/data/cloud/mock_cloud.dart` | Session management, broadcast streams, dead-man signals handled by the emergency controller | Real network backend |
-| Simulated alert gateway | `lib/data/mock/mock_alert_gateway.dart` | Simulated delivery, SMS fallback, queued retry, used by Tier 1 to 3 and the battery notice | Internet toggle UI and retry button (Stage 4) |
+| Simulated alert gateway | `lib/data/mock/mock_alert_gateway.dart` | Simulated delivery, SMS fallback, queued retry, used by Tier 1 to 3 and the battery notice | Real alert delivery |
 | Simulated location | `lib/data/mock/mock_location_service.dart` | 12-point route with timed position updates, used by the offline journey map and guardian view | Real GPS source and online map tiles |
 | Volunteer directory | `lib/data/mock/mock_volunteer_directory.dart` | Radius search for volunteers and fixed responders, used by Tier 2 and Tier 3 | Volunteer card and accept/decline flow (Stage 5 P1) |
 | Guardians | `lib/domain/models/guardian.dart`, `lib/data/repositories/guardian_repository.dart`, `lib/features/guardians/` | Model, 3 seeded guardians, list, add/edit/remove, 2-to-3 limit, visibility switch, persistence; location hiding is respected by alerts | None for the guardian screens themselves |
-| Safety timings | `lib/core/constants/safety_config.dart` | Real and Demo 5x timing sets, speed switch on journey setup; confirm, cancel, and tier delays used by the emergency controller | Demo Control Panel speed switch (Stage 4); local notifications |
+| Safety timings | `lib/core/constants/safety_config.dart` | Real and Demo 5x timing sets, speed switch on journey setup; confirm, cancel, and tier delays used by the emergency controller | Local notifications |
 | Theme and shared widgets | `lib/core/theme/`, `lib/core/widgets/` | Palette, Material 3 theme, card, demo badge, hold-to-SOS button | Bottom navigation and optional pulse animations |
 | Android foundation | `android/`, `pubspec.yaml` | Manifest, Gradle setup, bundled fonts, debug APK build | Release signing and store setup |
 
@@ -218,7 +219,7 @@ Feature controllers
 - `lib/core/config/app_config.dart` holds the only switch:
   - `AppConfig.useMockWearable` is a compile-time constant read from `USE_MOCK_WEARABLE`, default `true`.
   - `AppConfig.bandModeLabel` is `Band: demo mode (simulated)` in demo mode and `Band: real BLE` otherwise.
-  - No UI uses this label yet. It is ready for the home and demo screens in later stages.
+  - Home and the demo drawer display this status.
 
 **MockWearableService behavior:**
 
@@ -235,7 +236,7 @@ Feature controllers
   - `simulateBatteryLow([percent = 5])` drops battery to the low value and emits the low-battery events.
   - `simulateDisconnect()` emits `disconnected`.
   - `simulateHeartbeat()` emits a band `heartbeat` event. This is separate from the cloud heartbeat ping.
-- These `simulate*` methods have no screen yet. They are the hooks for the Demo Control Panel and Scenario Runner in Stage 4.
+- The demo drawer and runner use `DemoActions` to invoke these controls.
 
 **BleWearableService behavior:**
 
@@ -251,8 +252,6 @@ Feature controllers
 - Uses `License.nonprofit` on connect, because `flutter_blue_plus` 2.x requires a licence value. Commercial use needs a paid commercial licence.
 
 Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
-
-**Not in this stage:** the home band card, the disabled "Use real band (coming soon)" toggle, band event listeners for SOS, and BLE runtime permission prompts.
 
 ### 2. Server-side heartbeat monitor and dead-man's switch core
 
@@ -304,8 +303,6 @@ Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
 - The monitor raises `batteryDied` after the missed-beat threshold. It does not itself send a guardian message.
 - Since Stage 3, `EmergencyController` receives the battery-died signal and sends a guardians-only notice through `AlertGateway`.
 
-**Not in this stage:** the phone-side heartbeat sender, the "Are you OK?" prompt with the 60 s / 12 s countdown, the escalation call after no answer, and the guardian battery-died message flow.
-
 ### 3. Simulated alert gateway with SMS fallback
 
 **Goal:** one interface sends guardian, 112, and responder alerts. It must work when internet is off and never send a real message.
@@ -335,8 +332,6 @@ Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
   - Dispatch ids use `uuid`.
 - `MockAlertGateway` never calls a telephony API. The app declares no SMS or call permissions. The demo badge text is a constant in `AppConfig`.
 
-**Not in this stage:** calling the gateway from triggers or the escalation engine, the visual tier timeline, and the UI that shows "SMS fallback" or "Retry queued".
-
 ### 4. Simulated location service
 
 **Goal:** journey mode needs live positions and a fixed 12-point demo route without leaking mock data into feature code.
@@ -354,8 +349,6 @@ Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
   - `stopTracking()` stops the timer and resets the position to the first point for a clean next journey.
   - Each position is a `GeoPoint(lat, lng)`. No map package is used in this layer.
 - `lib/core/utils/geo_math.dart` supplies the Haversine distance function, the offset-by-distance-and-bearing helper, and a compass label helper. The volunteer directory uses this helper.
-
-**Not in this stage:** a `geolocator`-backed implementation, permission requests, the live map, the route polyline on a map, elapsed time and ETA calculation, and offline map fallback.
 
 ### 5. Volunteer directory
 
@@ -382,8 +375,6 @@ Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
 - Queries filter seeds by `distanceMeters <= radiusMeters`, sort by distance, and return an unmodifiable list.
 - A 300 m volunteer query returns two verified volunteers. A 500 m query returns four. A 500 m fixed-responder query returns three.
 - The distances and people are mock data. Real volunteer data would replace the mock behind the interface.
-
-**Not in this stage:** the Tier 2 and Tier 3 escalation calls, the volunteer alert card with approximate distance, the safe guidance text, Accept and Decline actions, and revealing exact location after acceptance.
 
 ### 6. Guardian model and demo seed
 
@@ -422,7 +413,7 @@ Full UUIDs and payloads are in [BLE hardware guide](#ble-hardware-guide).
 
 See the [Safety timings](#safety-timings) table.
 
-**Not in this stage:** the Demo Control Panel speed switch and local notifications. Since Stage 3, `EmergencyController` uses `tier2Delay`, `tier3Delay`, `confirmWindow`, and `cancelWindow` for the live emergency flow.
+Journey setup and the demo drawer share the speed setting. Local notifications remain planned.
 
 ### 8. Theme, palette, and shared widgets
 
@@ -454,10 +445,10 @@ See the [Safety timings](#safety-timings) table.
   - Chip, switch, divider, snackbar, dialog, bottom sheet, tooltip, progress, and text selection styles.
 - `lib/core/widgets/app_card.dart` is a reusable card: white, 1 px border, 20 px corner radius, soft shadow, optional tap handler, and optional semantic label.
 - `lib/core/widgets/demo_badge.dart` is a small pill that always shows `Demo: simulated alerts, nothing is really sent`. It uses a warm orange dot and border, safe orange text contrast, one line with ellipsis, and an explicit semantic label.
-- `lib/app.dart` uses the theme and `routerProvider`. Every Stage 2 and Stage 3 screen shows the demo badge.
+- `lib/app.dart` uses the theme and `routerProvider`. Every demo screen shows the demo badge.
 - Only the light theme is implemented. Dark mode is optional in the original brief and is not built.
 
-**Not built yet:** bottom navigation, the status ring, and the Demo Control Panel.
+Bottom navigation and the status ring remain planned.
 
 ### 9. Riverpod wiring and app entry
 
@@ -478,11 +469,15 @@ See the [Safety timings](#safety-timings) table.
 | `cloudServiceProvider` | `CloudService` | `MockCloud` |
 | `alertGatewayProvider` | `AlertGateway` | `MockAlertGateway` |
 | `locationServiceProvider` | `LocationService` | `MockLocationService` |
+| `motionServiceProvider` | `MotionService` | `DemoMotionService` merges simulated shakes with the real sensor stream |
+| `internetAvailableProvider` | `bool` | Connectivity for alert requests |
+| `scenarioRunnerProvider` | `ScenarioRunnerController` | Observes controller events and simulated deliveries |
+| `demoMetricsProvider` | `MetricsCollector` | Session counters and results by scenario |
 | `volunteerDirectoryProvider` | `VolunteerDirectory` | `const MockVolunteerDirectory()` |
-| `motionServiceProvider` | `MotionService` | `SensorMotionService` (accelerometer to g-force); tests override it |
 
+- `lib/app.dart` places `ScenarioOverlay` above the router so the narration stays visible through emergency redirects.
 - `lib/app.dart` is small: `MaterialApp.router` with title, no debug banner, `AppTheme.light`, and `routerProvider`.
-- `lib/app_router.dart` defines `AppRoutes` and a `GoRouter` with redirects: a new user goes to `/onboarding`; a user who finished onboarding goes to `/home`; a pending, confirming, notice, or non-silent active emergency goes to `/emergency`. Routes include `/guardian-view`.
+- `lib/app_router.dart` defines `AppRoutes` and a `GoRouter` with redirects: a new user goes to `/onboarding`; a user who finished onboarding goes to `/home`; a pending, confirming, notice, or non-silent active emergency goes to `/emergency`. Routes include `/guardian-view`, `/demo/scenarios` and `/demo/metrics`.
 - Feature controllers live with their features: `GuardianController` in `lib/features/guardians/guardian_controller.dart`, `JourneyController` in `lib/features/journey/journey_controller.dart`, and `EmergencyController` in `lib/features/emergency/emergency_controller.dart`.
 
 ### 10. Domain models prepared for later stages
@@ -593,7 +588,34 @@ The guardian limits, relation options, and destination suggestions are used by t
 - `lib/app_router.dart` adds `/emergency` and `/guardian-view`. A non-silent emergency takes over the router. Onboarding redirects still work around it.
 - Home adds the hold-to-SOS card, the silent-alert card, and "Open guardian view (demo)". Journey adds the same SOS and silent-alert cards.
 
-**Not in this stage:** Demo Control Panel buttons (simulated shake, press, or phone-off), Scenario Runner, metrics, local notifications, sound and vibration patterns, calculator lock screen, and the evidence screen.
+## Stage 4 demo guide
+
+### Run a scenario
+
+1. Run `flutter run` with the default simulated band and finish onboarding. Leave the app running throughout the demonstration.
+2. On Home, tap the shield logo or **Walk Me Home** title five times within three seconds. Select **Demo 5x** for a short presentation.
+3. Choose **Open Scenario Runner**, then **Run scenario** on a card. Let the script operate the controls. Follow the banner across screens until it shows **PASS** or **FAIL** and the reason.
+4. Dismiss the banner. For an active alert, stand down with PIN `1234` and dismiss the summary. For C, acknowledge the notice. For F, go back to Home and use the silent-alert card to stand down.
+5. Return to Home and repeat the five taps. Choose **Open Metrics** to inspect the last run and the latest result for each scenario in this app session.
+
+**Show B first.** With Demo 5x selected before the journey, the phone sends a healthy heartbeat and then switches off. After three missed two-second intervals, the cloud asks “Are you OK?” Leave the prompt unanswered. About 12 seconds later, guardians and 112 receive the simulated alert while the phone is still off. The monitor has its own timer inside the app. Physically powering off the device or killing the app would also stop this local cloud simulation.
+
+| Run | What the runner must observe |
+| --- | --- |
+| A · Band pressed | A band double press opens the cancel window and Tier 1 reaches guardians and 112 within 15 seconds. |
+| B · Phone switched off | The cloud detects missed heartbeats in the same session, the prompt expires unanswered and Tier 1 delivers while the phone remains silent. Manual help cannot pass this check. |
+| C · Battery dies | A 5% battery heartbeat precedes silence. The cloud reports a dead battery and only guardians receive a notice, without a prompt or alarm. |
+| D · No internet | SMS fallback queues app alerts. Restoring connectivity empties the queue and produces matching logged app deliveries. |
+| E · Accidental press | PIN `1234` cancels the pending band press. No escalation or dispatch occurs through the cancel window. |
+| F · Phone snatched | Duress PIN `1122` starts a silent Tier 1 alert without forcing the active emergency screen. |
+
+A missing event at the deadline, a failed check or **Stop** records FAIL. Stop ends verification only. Use the normal controls to resolve any pending alert or restore connectivity. A successful Tier 1 check leaves the escalation engine running, so you can watch the 300 m and 500 m tiers or stand down.
+
+B and C reuse an active journey or start one to Charminar. The simulated phone stays off for inspection. Use **Phone on** in the drawer to resume, or start another scenario after clearing the previous alert. The runner restores a silent phone and reconnects queued alerts before a new run. End an existing journey before changing speed if you want the new heartbeat interval.
+
+### Read the measurements
+
+The Metrics panel shows heartbeats sent and newly missed during the run. Trigger-to-Tier-1 starts at the original trigger or cloud prompt. Silence-to-Tier-1 begins at the last heartbeat seen by the cloud and includes both detection and confirmation. A dash means the event did not occur. Running a scenario again replaces its previous result. Restarting the app clears these measurements.
 
 ---
 
@@ -615,7 +637,7 @@ Values from `lib/core/constants/safety_config.dart`:
 | Tier 3 radius | 500 m | 500 m | Used by the volunteer directory when called |
 | Speed factor | 1x | 5x | `scaled(base)` divides by this factor |
 
-`demoSpeedProvider` selects between `SafetyConfig.real` and `SafetyConfig.demo5x` (default Demo 5x, saved locally). The journey setup screen has the switch; the Demo Control Panel in Stage 4 will also control it.
+Choose Demo 5x (default) or Real 1x in journey setup or the demo drawer. The app saves the selection locally. Existing journeys keep their original monitoring interval.
 
 ---
 
@@ -749,10 +771,13 @@ All of those need real hardware and firmware work.
 | `test/data/mock_volunteer_directory_test.dart` | 2 | 300 m returns the two closest verified volunteers; 500 m widens to four; fixed responders are returned separately with the three expected kinds |
 | `test/features/guardian_controller_test.dart` | 1 | Seeds 3 guardians; blocks a 4th; saves the location switch; removes down to 2 then blocks; reloads saved data in a fresh container |
 | `test/features/journey_controller_test.dart` | 1 | Starts a journey, sends heartbeats to the mock cloud, raises the check-in reminder, records a check-in, and stops the monitor on arrival |
-| `test/features/emergency_controller_test.dart` | 7 | Shake detector (2.7 g × 3 inside 900 ms); in-app SOS runs Tier 1, Tier 2, and Tier 3, respects guardian location privacy, and stops with PIN 1234; PIN 1234 cancels while duress PIN 1122 sends a silent alert; band double press, band long press, and shake start the cancel window; a dead-man signal asks "Are you OK?" and no answer escalates; "I'm OK" sends a heartbeat and clears the prompt; the battery-died path notifies guardians only with no alarm |
+| `test/features/emergency_controller_test.dart` | 14 | Shake detector (2.7 g × 3 inside 900 ms); in-app SOS runs Tier 1, Tier 2, and Tier 3, respects guardian location privacy, and stops with PIN 1234; PIN 1234 cancels while duress PIN 1122 sends a silent alert; band double press, band long press, and shake start the cancel window; a dead-man signal asks "Are you OK?" and no answer escalates; "I'm OK" sends a heartbeat and clears the prompt; the battery-died path notifies guardians only with no alarm, phone-off protection and retries across six emergency phases |
 | `test/widget_test.dart` | 2 | First launch shows onboarding with the demo badge; a finished onboarding opens Home with Start a journey, Hold to send SOS, the guardian view button, and the demo badge |
+| `test/features/demo_metrics_test.dart` | 1 | Timing and result isolation across runs |
+| `test/features/demo_panel_test.dart` | 6 | Hidden drawer, controls, emergency takeover, Stop, cancellation, duress and stored metrics |
+| `test/features/scenario_runner_test.dart` | 9 | A–F, missing band event, lost retries and premature manual help |
 
-Total: 18 tests.
+The suite contains 41 tests.
 
 ### Heartbeat test method
 
@@ -766,15 +791,15 @@ The heartbeat tests use `fake_async` and an injected clock.
 
 ### Last observed results
 
-Checked after Stage 3 on this workspace:
+Stage 4 verification on this workspace
 
 | Command | Result |
 | --- | --- |
 | `flutter analyze` | No issues found |
-| `flutter test` | 18 tests passed |
-| `flutter build apk --debug` | Succeeded in Stage 1; not rebuilt in Stages 2 or 3 because no Android configuration changed and free disk space was very low |
+| `flutter test` | 41 tests passed |
+| `flutter build apk --debug` | Last built in Stage 1 |
 
-The debug APK from Stage 1 was not installed or driven on a device or emulator. The Stage 2 and Stage 3 screens were checked by widget and controller tests only. They were not viewed on a device, so layout, shake detection on real hardware, and visual polish still need a check on a phone or emulator. The generated `build/` folder was removed after Stage 3 to free disk space.
+Verification covers controller and widget tests. Physical BLE, real sensor behaviour and on-device layout still need device testing.
 
 ---
 
@@ -851,6 +876,7 @@ walk_me_home/
 │   │   ├── repositories/
 │   │   │   └── guardian_repository.dart
 │   │   ├── sensors/
+│   │   │   ├── demo_motion_service.dart
 │   │   │   └── sensor_motion_service.dart
 │   │   └── mock/
 │   │       ├── demo_seed.dart
@@ -883,8 +909,16 @@ walk_me_home/
 │       │   └── sos_hold_button.dart
 │       ├── guardian_view/
 │       │   └── guardian_view_screen.dart
-│       └── volunteer_view/, evidence/, settings/, demo_panel/
-│           (planned for Stages 4 and 5; no Dart files yet)
+│       ├── demo_panel/
+│       │   ├── demo_control_panel.dart
+│       │   ├── demo_controller.dart
+│       │   ├── demo_metrics.dart
+│       │   ├── metrics_screen.dart
+│       │   ├── scenario_overlay.dart
+│       │   ├── scenario_runner.dart
+│       │   └── scenario_runner_screen.dart
+│       └── volunteer_view/, evidence/, settings/
+│           (planned for Stage 5)
 └── test/
     ├── widget_test.dart
     ├── data/
@@ -892,6 +926,9 @@ walk_me_home/
     │   ├── mock_volunteer_directory_test.dart
     │   └── mock_wearable_service_test.dart
     └── features/
+        ├── demo_metrics_test.dart
+        ├── demo_panel_test.dart
+        ├── scenario_runner_test.dart
         ├── emergency_controller_test.dart
         ├── guardian_controller_test.dart
         └── journey_controller_test.dart
@@ -901,7 +938,7 @@ walk_me_home/
 
 ## Not yet implemented
 
-The following features from the original brief are **not** in this workspace. Models, interfaces, or constants listed in the "What exists" column are only groundwork. No screen or flow should be expected to work until the stage that builds it.
+The tables distinguish completed prototype flows from remaining device integration and Stage 5 work.
 
 ### P0 features
 
@@ -910,13 +947,13 @@ The following features from the original brief are **not** in this workspace. Mo
 | 1 | Onboarding: 3 screens, privacy promise, permissions | **Done in Stage 2:** 3 onboarding screens, guardian visibility step, completion flag, persistent demo badge | Privacy text is short and general; runtime permission request flow is not built |
 | 2 | Guardians: add and edit 2 to 3 guardians, visibility toggle, seeded demo guardians | **Done in Stage 2:** list, add/edit/remove forms, 2-to-3 limit, visibility switch, saved with `shared_preferences` | None for the guardian screens themselves |
 | 3 | Journey mode: destination and expected minutes, live map, 12-point path, ETA, heartbeat, band battery, check-in button, periodic check-ins | **Done in Stage 2:** setup, offline route map, ETA, phone heartbeat sender, check-in reminders and manual check-in, band battery and link warnings, arrival and early end | Online map tiles, real GPS source |
-| 4 | Dead-man's switch: missed heartbeats, "Are you OK?" with 60 s countdown, battery-low path | **Done in Stage 3:** cloud dead-man signal opens "Are you OK?" with the 60 s / 12 s countdown; "I'm OK" sends a heartbeat to re-arm the monitor; no answer escalates; battery-died path sends a guardians-only notice with no alarm | Demo "phone off/on" button (Stage 4), local notifications, real backend |
-| 5 | Triggers: band double press, band long press, in-app hold-to-SOS, shake, duress PIN, 5 s cancel window with PIN | **Done in Stage 3:** band press listeners, hold-to-SOS 2 s, shake 2.7 g × 3 / 900 ms through `MotionService`, 5 s cancel window, PIN dialog with normal PIN 1234 and duress PIN 1122, silent alert path | Simulated shake and press buttons (Stage 4), sound and vibration patterns, calculator lock screen (Stage 5) |
-| 6 | Escalation engine: Tier 1, Tier 2, Tier 3 with visual timeline | **Done in Stage 3:** Tier 1 guardians plus 112, Tier 2 volunteers inside 300 m, Tier 3 new volunteers plus fixed responders inside 500 m; privacy respected; live link and audio labels; tier timeline | Internet toggle UI and retry button (Stage 4), real backend |
+| 4 | Dead-man's switch: missed heartbeats, "Are you OK?" with 60 s countdown, battery-low path | **Done in Stage 3:** cloud dead-man signal opens "Are you OK?" with the 60 s / 12 s countdown; "I'm OK" sends a heartbeat to re-arm the monitor; no answer escalates; battery-died path sends a guardians-only notice with no alarm | Local notifications and real backend |
+| 5 | Triggers: band double press, band long press, in-app hold-to-SOS, shake, duress PIN, 5 s cancel window with PIN | **Done in Stage 3:** band press listeners, hold-to-SOS 2 s, shake 2.7 g × 3 / 900 ms through `MotionService`, 5 s cancel window, PIN dialog with normal PIN 1234 and duress PIN 1122, silent alert path | Sound, vibration and calculator lock screen |
+| 6 | Escalation engine: Tier 1, Tier 2, Tier 3 with visual timeline | **Done in Stage 3:** Tier 1 guardians plus 112, Tier 2 volunteers inside 300 m, Tier 3 new volunteers plus fixed responders inside 500 m; privacy respected; live link and audio labels; tier timeline | Real backend |
 | 7 | Emergency screen: red calm layout, status chip, countdown, three-tier timeline, responder map, event log | **Done in Stage 3:** emergency screen with cancel countdown, dead-man confirm prompt, red active banner, timeline, shared location, deliveries, event log, PIN stand-down, battery notice, ended summary | No embedded responder map on the emergency screen; the guardian view shows the map |
 | 8 | Guardian view: status, live map, last heartbeat, audio placeholder, plain message | **Done in Stage 3:** guardian view screen with status, live map, shared and hidden guardians, last heartbeat, audio placeholder, plain message, tiers, deliveries, demo-only response buttons, timeline | Real guardian app and backend |
-| 9 | Demo Control Panel: hidden drawer with 5 logo taps, band and phone simulations, internet toggle, speed switch | Demo driver methods on `MockWearableService`; `HeartbeatMonitor` signals; speed configs | Hidden drawer, panel UI, phone-off and internet-off state, speed switch, wiring to controllers |
-| 10 | Scenario Runner A to F and Metrics panel | Building blocks only: mock band, monitor, alert gateway, location mock, volunteer mock | Any scenario action, narration banner, trigger-to-Tier-1 timing, heartbeat counters, escalation timing panel |
+| 9 | Demo Control Panel | **Stage 4 complete.** Hidden drawer, speed, band, shake, phone and internet controls | None for the local demo |
+| 10 | Scenario Runner and Metrics | **Stage 4 complete.** Six scripts, narration, event checks, timings and session results | None for the local demo |
 
 ### P1 features
 
@@ -934,15 +971,15 @@ The following features from the original brief are **not** in this workspace. Mo
 - Home status ring (Home has a band card but no ring)
 - Online map tiles (the map is an offline route drawing)
 - Animated pulse on the active journey ring
-- Local notifications, sound and vibration patterns, and a simulated shake button in the Demo Control Panel
-- Demo Control Panel, Scenario Runner, and Metrics (Stage 4)
+- Local notifications, sound and vibration patterns
+
 - Volunteer view, evidence and follow-up, settings, discreet mode, and the final hardware guide (Stage 5)
 
 ---
 
 ## Design choices and assumptions
 
-- **Stages 1 to 3 only:** this README describes the code that exists. It does not describe a finished product.
+- **Stage 4 prototype.** All emergency deliveries are simulated.
 - **Mock cloud is local but server-shaped:** `MockCloud` runs in the same app process today. It still owns the heartbeat timer and signal decision, so replacing it with a real backend later stays behind `CloudService`.
 - **Demo route is fixed:** the location mock uses 12 points from Koti to Charminar, Hyderabad. The destination typed in journey setup is a label; the map always follows this mock route unless a real location source is added.
 - **Mock responders are relative to the search centre:** this guarantees useful Tier 2 and Tier 3 results in every demo. Distances are fixed seed values.
@@ -955,7 +992,7 @@ The following features from the original brief are **not** in this workspace. Mo
 - **ETA is route-based:** remaining time is the planned journey time times the fraction of route distance left. In the demo the 12-point route finishes in about 22 seconds, so the map reaches the destination quickly while the ETA shrinks with progress.
 - **Check-in reminders are in-app:** the journey screen shows a check-in card at each `journeyCheckInInterval`. Missing a check-in does not escalate; escalation from a silent phone comes from the cloud dead-man flow.
 - **Band link loss during a journey does not stop heartbeats:** the phone keeps sending heartbeats and shows a warning. Escalation runs when the phone itself goes silent or a trigger fires.
-- **Shake detection is wrapped for tests:** `MotionService` hides `sensors_plus`. The demo shake action in Stage 4 will feed the same trigger path. Real sensor values were not checked on a phone yet.
+- **Shake detection.** The drawer injects three simulated peaks through the motion service. Hardware sensitivity still needs device testing.
 - **Duress PIN looks like a cancel:** PIN 1122 at the cancel prompt closes the emergency screen, returns to the journey or Home, and runs the alert silently. A low-key demo card lets the team open guardian view and stand it down with PIN 1234. The red emergency screen does not open for a silent alert.
 - **Tier 3 avoids repeat alerts:** volunteers already alerted at Tier 2 are not sent another message at Tier 3. Fixed responders are added at Tier 3.
 - **No real sound or vibration:** silent alerts set the band LED to `silent` and never open the red screen. The normal active screen uses visual state only; sound and vibration patterns are not built yet.
@@ -975,4 +1012,4 @@ The following features from the original brief are **not** in this workspace. Mo
 
 ## Next stage
 
-Stage 3 is complete. Stage 4 adds the Demo Control Panel (hidden drawer with 5 logo taps, band and phone simulations, internet toggle, speed switch), Scenario Runner A to F, and the metrics panel. Stage 5 adds the P1 features (volunteer view, evidence and follow-up, settings and privacy, discreet mode), runtime polish, the full run guide, and the final hardware guide.
+Stage 5 covers the volunteer view, evidence and follow-up, settings, discreet mode, runtime polish and hardware guidance.

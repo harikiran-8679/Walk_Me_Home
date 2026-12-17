@@ -23,7 +23,11 @@ class ScenarioOverlay extends ConsumerWidget {
       children: [
         if (visible)
           Material(
-            color: runner.running ? AppColors.orangeSoft : AppColors.mint,
+            color: switch (runner.passed) {
+              true => AppColors.greenSoft,
+              false => AppColors.redSoft,
+              null => AppColors.orangeSoft,
+            },
             child: SafeArea(
               bottom: false,
               child: Row(
@@ -47,6 +51,15 @@ class ScenarioOverlay extends ConsumerWidget {
                                 Text(
                                   'Scenario ${info.code} · ${info.title}',
                                   style: theme.titleSmall,
+                                ),
+                              if (runner.passed != null)
+                                Text(
+                                  runner.passed! ? 'PASS' : 'FAIL',
+                                  style: theme.titleSmall?.copyWith(
+                                    color: runner.passed!
+                                        ? AppColors.tealDark
+                                        : AppColors.redDark,
+                                  ),
                                 ),
                               Text(runner.narration, style: theme.bodyMedium),
                             ],

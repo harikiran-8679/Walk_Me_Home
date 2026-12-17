@@ -113,6 +113,7 @@ class JourneyController extends Notifier<JourneyState> {
   Timer? _checkInTimer;
 
   SafetyConfig? _config;
+  SafetyConfig? get monitorConfig => state.monitoring ? _config : null;
   List<GeoPoint> _route = const [];
   double _totalMeters = 0;
 

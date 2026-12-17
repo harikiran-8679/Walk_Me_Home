@@ -25,6 +25,20 @@ class MetricsScreen extends ConsumerWidget {
     return '${(ms / 1000).toStringAsFixed(1)} s';
   }
 
+  Widget _runCard(String label, ScenarioResult result) => _MetricCard(
+    title: '$label ${result.code} · ${result.passed ? "PASS" : "FAIL"}',
+    note: result.reason,
+    rows: [
+      _MetricRowData('Heartbeats sent', '${result.heartbeatsSent}'),
+      _MetricRowData('Missed heartbeats', '${result.missedHeartbeats}'),
+      _MetricRowData('Trigger to Tier 1', _duration(result.triggerToTier1)),
+      _MetricRowData(
+        'Silence to Tier 1',
+        _duration(result.silenceToEscalation),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
@@ -64,6 +78,16 @@ class MetricsScreen extends ConsumerWidget {
                         style: textTheme.bodySmall,
                       ),
                       const SizedBox(height: 14),
+                      if (metrics.lastRun case final last?) ...[
+                        _runCard('Last run · Scenario', last),
+                        const SizedBox(height: 12),
+                        for (final code
+                            in metrics.results.keys.toList()..sort()) ...[
+                          if (code != last.code)
+                            _runCard('Scenario', metrics.results[code]!),
+                          const SizedBox(height: 12),
+                        ],
+                      ],
                       _MetricCard(
                         title: 'Last alert',
                         rows: [

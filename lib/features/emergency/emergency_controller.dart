@@ -48,6 +48,7 @@ class EmergencyState {
     this.kind,
     this.trigger,
     this.silent = false,
+    this.confirmationExpired = false,
     this.secondsLeft = 0,
     this.tiersActivated = const [],
     this.dispatches = const [],
@@ -64,6 +65,9 @@ class EmergencyState {
   final AlertKind? kind;
   final AlertTrigger? trigger;
   final bool silent;
+
+  /// Distinguishes an unanswered cloud prompt from a manual request for help.
+  final bool confirmationExpired;
   final int secondsLeft;
   final List<EscalationTier> tiersActivated;
   final List<AlertDispatch> dispatches;
@@ -113,6 +117,7 @@ class EmergencyState {
       kind: kind,
       trigger: trigger,
       silent: silent,
+      confirmationExpired: confirmationExpired,
       secondsLeft: secondsLeft ?? this.secondsLeft,
       tiersActivated: tiersActivated ?? this.tiersActivated,
       dispatches: dispatches ?? this.dispatches,
@@ -481,6 +486,7 @@ class EmergencyController extends Notifier<EmergencyState> {
     required AlertKind kind,
     required AlertTrigger trigger,
     required bool silent,
+    bool confirmationExpired = false,
   }) {
     final config = ref.read(safetyConfigProvider);
     final now = DateTime.now();
@@ -494,6 +500,7 @@ class EmergencyController extends Notifier<EmergencyState> {
 
     state = EmergencyState(
       phase: EmergencyPhase.active,
+      confirmationExpired: confirmationExpired,
       kind: kind,
       trigger: trigger,
       silent: silent,
@@ -705,6 +712,7 @@ class EmergencyController extends Notifier<EmergencyState> {
           kind: AlertKind.deadManSwitch,
           trigger: AlertTrigger.deadManSwitch,
           silent: false,
+          confirmationExpired: true,
         );
       }
       return;
