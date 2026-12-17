@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,7 @@ import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/guardian.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
+import '../demo_panel/demo_control_panel.dart';
 import '../emergency/silent_alert_card.dart';
 import '../emergency/sos_hold_button.dart';
 import '../guardians/guardian_controller.dart';
@@ -35,6 +38,11 @@ class HomeScreen extends ConsumerWidget {
         : ref.watch(wearableServiceProvider).currentStatus;
 
     return Scaffold(
+      drawerEnableOpenDragGesture: false,
+      drawer: const Drawer(
+        width: 380,
+        child: ScaffoldMessenger(child: DemoControlPanel()),
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -42,39 +50,7 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: AppColors.mint,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.health_and_safety_rounded,
-                          color: AppColors.teal,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppConstants.appName,
-                              style: textTheme.titleLarge,
-                            ),
-                            Text(
-                              '${AppConstants.teamName} · safety net demo',
-                              style: textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                  const _DemoHeader(),
                   const SizedBox(height: 18),
                   Text(
                     'Stay safe on every walk.',
@@ -485,6 +461,74 @@ class _Bullet extends StatelessWidget {
               text,
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: AppColors.navy, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DemoHeader extends StatefulWidget {
+  const _DemoHeader();
+
+  @override
+  State<_DemoHeader> createState() => _DemoHeaderState();
+}
+
+class _DemoHeaderState extends State<_DemoHeader> {
+  int _taps = 0;
+  Timer? _reset;
+
+  void _tap() {
+    if (_taps == 0) {
+      _reset = Timer(const Duration(seconds: 3), () => _taps = 0);
+    }
+    if (++_taps == 5) {
+      _reset?.cancel();
+      _taps = 0;
+      Scaffold.of(context).openDrawer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _tap,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: AppColors.mint,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.health_and_safety_rounded,
+              color: AppColors.teal,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(AppConstants.appName, style: textTheme.titleLarge),
+                Text(
+                  '${AppConstants.teamName} · safety net demo',
+                  style: textTheme.bodySmall,
+                ),
+              ],
             ),
           ),
         ],

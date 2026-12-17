@@ -255,9 +255,11 @@ class JourneyController extends Notifier<JourneyState> {
           ),
         ],
       );
-      await _positionsSub?.cancel();
+      // Detach before awaiting so a quick restart keeps its new subscription.
+      final cancelling = _positionsSub?.cancel();
       _positionsSub = null;
       await ref.read(locationServiceProvider).stopTracking();
+      await cancelling;
       return true;
     }
 

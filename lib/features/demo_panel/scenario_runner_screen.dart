@@ -44,10 +44,6 @@ class ScenarioRunnerScreen extends ConsumerWidget {
                     'until you stand them down with PIN 1234.',
                     style: textTheme.bodySmall,
                   ),
-                  if (runner.narration.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    _NarrationCard(runner: runner, onStop: controller.stop),
-                  ],
                   const SizedBox(height: 14),
                   for (final scenario in demoScenarios) ...[
                     _ScenarioCard(
@@ -67,82 +63,6 @@ class ScenarioRunnerScreen extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _NarrationCard extends StatelessWidget {
-  const _NarrationCard({required this.runner, required this.onStop});
-
-  final ScenarioState runner;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final info = runner.info;
-    final color = runner.running
-        ? AppColors.orangeSoft
-        : runner.completed
-        ? AppColors.greenSoft
-        : AppColors.surfaceBlue;
-    final borderColor = runner.running
-        ? AppColors.orange.withValues(alpha: 0.4)
-        : runner.completed
-        ? AppColors.green.withValues(alpha: 0.35)
-        : AppColors.border;
-
-    return AppCard(
-      color: color,
-      borderColor: borderColor,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                runner.running
-                    ? Icons.play_circle_outline_rounded
-                    : runner.completed
-                    ? Icons.check_circle_outline_rounded
-                    : Icons.info_outline_rounded,
-                size: 22,
-                color: runner.running
-                    ? AppColors.orange
-                    : runner.completed
-                    ? AppColors.green
-                    : AppColors.tealDark,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  info == null
-                      ? 'Scenario'
-                      : 'Scenario ${info.code} · ${info.title}',
-                  style: textTheme.titleSmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            runner.narration,
-            style: textTheme.bodyMedium?.copyWith(height: 1.4),
-          ),
-          if (runner.running) ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onStop,
-                icon: const Icon(Icons.stop_circle_outlined),
-                label: const Text('Stop scenario'),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -230,9 +150,7 @@ class _ScenarioCard extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: running ? null : onRun,
               icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(
-                isActive && running ? 'Running...' : 'Run scenario',
-              ),
+              label: Text(isActive && running ? 'Running...' : 'Run scenario'),
             ),
           ),
         ],

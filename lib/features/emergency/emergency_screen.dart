@@ -312,6 +312,9 @@ class EmergencyScreen extends ConsumerWidget {
     EmergencyState state,
   ) {
     final textTheme = Theme.of(context).textTheme;
+    final phoneOff = ref.watch(
+      journeyControllerProvider.select((journey) => journey.phoneSilent),
+    );
     return [
       AppCard(
         color: AppColors.orangeSoft,
@@ -345,12 +348,14 @@ class EmergencyScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    'seconds to answer',
-                    style: textTheme.titleSmall?.copyWith(
-                      color: AppColors.orangeText,
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'seconds to answer',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: AppColors.orangeText,
+                      ),
                     ),
                   ),
                 ),
@@ -367,7 +372,7 @@ class EmergencyScreen extends ConsumerWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => _confirmSafe(context, ref),
+                onPressed: phoneOff ? null : () => _confirmSafe(context, ref),
                 icon: const Icon(Icons.verified_user_outlined),
                 label: const Text("Yes, I'm OK"),
               ),
@@ -383,8 +388,10 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Answering sends a heartbeat to the cloud monitor and stops the '
-              'countdown. Demo only: nothing is really sent.',
+              phoneOff
+                  ? 'The demo phone is off and cannot answer. The cloud monitor will escalate when the countdown ends.'
+                  : 'Answering sends a heartbeat to the cloud monitor and stops the '
+                        'countdown. Demo only: nothing is really sent.',
               style: textTheme.bodySmall?.copyWith(
                 color: AppColors.navyMuted,
                 height: 1.35,

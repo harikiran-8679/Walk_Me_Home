@@ -192,6 +192,10 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
     state = const ScenarioState(narration: 'Scenario stopped.');
   }
 
+  void dismissNarration() {
+    if (!state.running) state = const ScenarioState();
+  }
+
   Future<void> start(DemoScenarioId id) async {
     if (state.running) stop();
     final runId = ++_runId;
@@ -279,7 +283,10 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
   Future<void> _runBandSos(int runId) async {
     final actions = ref.read(demoActionsProvider);
     if (!actions.isDemoBand) {
-      _fail(runId, 'This scenario needs the demo band (USE_MOCK_WEARABLE=true).');
+      _fail(
+        runId,
+        'This scenario needs the demo band (USE_MOCK_WEARABLE=true).',
+      );
       return;
     }
     final config = ref.read(safetyConfigProvider);
@@ -398,7 +405,10 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
   Future<void> _runBatteryDied(int runId) async {
     final actions = ref.read(demoActionsProvider);
     if (!actions.isDemoBand) {
-      _fail(runId, 'This scenario needs the demo band (USE_MOCK_WEARABLE=true).');
+      _fail(
+        runId,
+        'This scenario needs the demo band (USE_MOCK_WEARABLE=true).',
+      );
       return;
     }
     if (!await _ensureJourney(
@@ -442,7 +452,10 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
   void _runDuressPin(int runId) {
     final controller = ref.read(emergencyControllerProvider.notifier);
     if (!controller.triggerInAppSos()) {
-      _fail(runId, 'Could not start the cancel window. Finish the alert first.');
+      _fail(
+        runId,
+        'Could not start the cancel window. Finish the alert first.',
+      );
       return;
     }
     final outcome = controller.cancelWithPin(AppConstants.duressPin);
@@ -466,7 +479,10 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
     final controller = ref.read(emergencyControllerProvider.notifier);
     if (!controller.triggerInAppSos()) {
       await actions.setInternetAvailable(true);
-      _fail(runId, 'Could not start the alert. Finish the current alert first.');
+      _fail(
+        runId,
+        'Could not start the alert. Finish the current alert first.',
+      );
       return;
     }
     controller.sendNow();
@@ -531,10 +547,7 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
     )) {
       return;
     }
-    _narrate(
-      runId,
-      'Shake SOS active. Tier 1 sent to guardians and 112.',
-    );
+    _narrate(runId, 'Shake SOS active. Tier 1 sent to guardians and 112.');
     if (!await _wait(
       runId,
       config.tier2Delay + const Duration(milliseconds: 200),
