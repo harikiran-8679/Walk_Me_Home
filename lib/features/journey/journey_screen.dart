@@ -11,6 +11,8 @@ import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/event_log.dart';
 import '../../domain/models/journey.dart';
+import '../emergency/silent_alert_card.dart';
+import '../emergency/sos_hold_button.dart';
 import 'journey_controller.dart';
 import 'journey_map.dart';
 
@@ -115,6 +117,7 @@ class JourneyScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 children: [
+                  const SilentAlertCard(),
                   AppCard(
                     padding: EdgeInsets.zero,
                     child: SizedBox(
@@ -241,6 +244,8 @@ class JourneyScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  const SosHoldButton(),
+                  const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: () => _arrive(context, ref),
                     icon: const Icon(Icons.check_circle_outline_rounded),

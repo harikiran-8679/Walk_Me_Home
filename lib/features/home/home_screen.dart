@@ -14,6 +14,8 @@ import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/guardian.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
+import '../emergency/silent_alert_card.dart';
+import '../emergency/sos_hold_button.dart';
 import '../guardians/guardian_controller.dart';
 import '../journey/journey_controller.dart';
 
@@ -87,6 +89,10 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 18),
                   _BandCard(status: bandStatus, config: config),
+                  const SizedBox(height: 12),
+                  const SosHoldButton(),
+                  const SizedBox(height: 12),
+                  const SilentAlertCard(),
                   const SizedBox(height: 12),
                   _JourneyCard(state: journeyState),
                   const SizedBox(height: 12),
@@ -398,6 +404,18 @@ class _GuardiansCard extends StatelessWidget {
                     ],
                   ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => context.go(AppRoutes.guardianView),
+                icon: const Icon(Icons.visibility_outlined, size: 18),
+                label: const Text('Open guardian view (demo)'),
+              ),
             ),
           ),
         ],

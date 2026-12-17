@@ -10,10 +10,12 @@ import '../../data/mock/mock_location_service.dart';
 import '../../data/mock/mock_volunteer_directory.dart';
 import '../../data/mock/mock_wearable_service.dart';
 import '../../data/repositories/guardian_repository.dart';
+import '../../data/sensors/sensor_motion_service.dart';
 import '../../domain/models/wearable_status.dart';
 import '../../domain/services/alert_gateway.dart';
 import '../../domain/services/cloud_service.dart';
 import '../../domain/services/location_service.dart';
+import '../../domain/services/motion_service.dart';
 import '../../domain/services/volunteer_directory.dart';
 import '../../domain/services/wearable_service.dart';
 import '../config/app_config.dart';
@@ -133,4 +135,13 @@ final locationServiceProvider = Provider<LocationService>((ref) {
 /// Nearby volunteers and fixed responders.
 final volunteerDirectoryProvider = Provider<VolunteerDirectory>((ref) {
   return const MockVolunteerDirectory();
+});
+
+/// Phone motion for the shake trigger. Tests override this with a fake stream.
+final motionServiceProvider = Provider<MotionService>((ref) {
+  final service = SensorMotionService();
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
 });

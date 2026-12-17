@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:walk_me_home/app.dart';
@@ -36,6 +37,14 @@ void main() {
 
     expect(find.text('Stay safe on every walk.'), findsOneWidget);
     expect(find.text('Start a journey'), findsOneWidget);
+    expect(find.text('Hold to send SOS'), findsOneWidget);
     expect(find.text(AppConfig.demoBadgeText), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Open guardian view (demo)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Open guardian view (demo)'), findsOneWidget);
   });
 }

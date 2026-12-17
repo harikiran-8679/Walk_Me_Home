@@ -1,0 +1,712 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/constants/app_constants.dart';
+import '../../core/providers/app_providers.dart';
+import '../../domain/models/alert.dart';
+import '../../domain/models/event_log.dart';
+import '../../domain/models/geo_point.dart';
+import '../../domain/models/heartbeat.dart';
+import '../../domain/models/incident.dart';
+import '../../domain/models/wearable_event.dart';
+import '../guardians/guardian_controller.dart';
+import '../journey/journey_controller.dart';
+import 'escalation_engine.dart';
+import 'shake_detector.dart';
+
+/// Lifecycle step of the emergency flow.
+enum EmergencyPhase {
+  /// No alert and no prompt.
+  idle,
+
+  /// A trigger fired and the 5 s cancel window is counting down.
+  pendingCancel,
+
+  /// The cloud dead-man signal asked "Are you OK?" and the confirm window runs.
+  confirming,
+
+  /// The alert is active and the escalation engine is running its tiers.
+  active,
+
+  /// Battery-died notice sent to guardians only. No alarm.
+  notice,
+
+  /// The walker stood the active alert down. Summary is shown until dismissed.
+  resolved,
+}
+
+/// Result of a PIN entry on the cancel or stand-down prompt.
+enum PinOutcome { cancelled, duress, standDown, wrongPin, ignored }
+
+/// Emergency state shown by the emergency screen, Home, and guardian view.
+class EmergencyState {
+  const EmergencyState({
+    this.phase = EmergencyPhase.idle,
+    this.kind,
+    this.trigger,
+    this.silent = false,
+    this.secondsLeft = 0,
+    this.tiersActivated = const [],
+    this.dispatches = const [],
+    this.log = const [],
+    this.location,
+    this.incidentId,
+    this.startedAt,
+    this.endedAt,
+    this.summary = '',
+    this.lastIncident,
+  });
+
+  final EmergencyPhase phase;
+  final AlertKind? kind;
+  final AlertTrigger? trigger;
+  final bool silent;
+  final int secondsLeft;
+  final List<EscalationTier> tiersActivated;
+  final List<AlertDispatch> dispatches;
+  final List<EventLogEntry> log;
+  final GeoPoint? location;
+  final String? incidentId;
+  final DateTime? startedAt;
+  final DateTime? endedAt;
+  final String summary;
+
+  /// The last finished incident. Guardian view can still show it after dismissal.
+  final Incident? lastIncident;
+
+  bool get isActive => phase == EmergencyPhase.active;
+
+  bool get isPending => phase == EmergencyPhase.pendingCancel;
+
+  bool get isConfirming => phase == EmergencyPhase.confirming;
+
+  bool get isSilentActive => phase == EmergencyPhase.active && silent;
+
+  /// True when the emergency screen must take over the app.
+  ///
+  /// A silent alert does not take over the screen. It must look like a normal
+  /// cancel to someone watching the phone.
+  bool get shouldForceScreen => switch (phase) {
+    EmergencyPhase.idle => false,
+    EmergencyPhase.pendingCancel => true,
+    EmergencyPhase.confirming => true,
+    EmergencyPhase.active => !silent,
+    EmergencyPhase.notice => true,
+    EmergencyPhase.resolved => !silent,
+  };
+
+  EmergencyState copyWith({
+    EmergencyPhase? phase,
+    int? secondsLeft,
+    List<EscalationTier>? tiersActivated,
+    List<AlertDispatch>? dispatches,
+    List<EventLogEntry>? log,
+    DateTime? endedAt,
+    String? summary,
+    Incident? lastIncident,
+  }) {
+    return EmergencyState(
+      phase: phase ?? this.phase,
+      kind: kind,
+      trigger: trigger,
+      silent: silent,
+      secondsLeft: secondsLeft ?? this.secondsLeft,
+      tiersActivated: tiersActivated ?? this.tiersActivated,
+      dispatches: dispatches ?? this.dispatches,
+      log: log ?? this.log,
+      location: location,
+      incidentId: incidentId,
+      startedAt: startedAt,
+      endedAt: endedAt ?? this.endedAt,
+      summary: summary ?? this.summary,
+      lastIncident: lastIncident ?? this.lastIncident,
+    );
+  }
+}
+
+/// Owns the triggers, the 5 s cancel window, the dead-man confirm flow, the
+/// escalation tiers, and the emergency log.
+///
+/// It runs for the whole app session, so band presses, shakes, and cloud
+/// dead-man signals are handled on any screen.
+final emergencyControllerProvider =
+    NotifierProvider<EmergencyController, EmergencyState>(
+      EmergencyController.new,
+    );
+
+class EmergencyController extends Notifier<EmergencyState> {
+  final Uuid _uuid = const Uuid();
+  final ShakeDetector _shakeDetector = ShakeDetector();
+
+  StreamSubscription<WearableEvent>? _wearableSub;
+  StreamSubscription<DeadManSignal>? _cloudSub;
+  StreamSubscription<double>? _motionSub;
+  Timer? _ticker;
+  DateTime? _deadline;
+  EscalationEngine? _engine;
+  DeadManSignal? _pendingSignal;
+  String? _alertId;
+  int _runToken = 0;
+
+  @override
+  EmergencyState build() {
+    final wearable = ref.watch(wearableServiceProvider);
+    final cloud = ref.watch(cloudServiceProvider);
+    final motion = ref.watch(motionServiceProvider);
+
+    unawaited(_wearableSub?.cancel());
+    unawaited(_cloudSub?.cancel());
+    unawaited(_motionSub?.cancel());
+
+    _wearableSub = wearable.events.listen(_onWearableEvent);
+    _cloudSub = cloud.deadManSignals.listen(_onDeadManSignal);
+    _motionSub = motion.gForce.listen(
+      _onGForce,
+      onError: (Object _, StackTrace _) {},
+    );
+
+    ref.onDispose(() {
+      _ticker?.cancel();
+      _engine?.stop();
+      unawaited(_wearableSub?.cancel());
+      unawaited(_cloudSub?.cancel());
+      unawaited(_motionSub?.cancel());
+    });
+
+    return const EmergencyState();
+  }
+
+  bool get _canStartNew =>
+      state.phase == EmergencyPhase.idle ||
+      state.phase == EmergencyPhase.notice ||
+      state.phase == EmergencyPhase.resolved;
+
+  // ---------------------------------------------------------------------------
+  // Public actions
+  // ---------------------------------------------------------------------------
+
+  /// In-app hold-to-SOS. Returns false if an alert is already running.
+  bool triggerInAppSos() => _startPending(AlertKind.sos, AlertTrigger.inAppSos);
+
+  /// Skip the rest of the cancel window and send the alert now.
+  void sendNow() {
+    if (state.phase != EmergencyPhase.pendingCancel) return;
+    final kind = state.kind ?? AlertKind.sos;
+    final trigger = state.trigger ?? AlertTrigger.inAppSos;
+    _activate(
+      kind: kind,
+      trigger: trigger,
+      silent: kind == AlertKind.silentSos,
+    );
+  }
+
+  /// Cancel the pending alert with a PIN.
+  ///
+  /// The normal PIN cancels. The duress PIN looks like a normal cancel, but
+  /// sends a silent SOS immediately.
+  PinOutcome cancelWithPin(String pin) {
+    if (state.phase != EmergencyPhase.pendingCancel) return PinOutcome.ignored;
+    if (pin == AppConstants.normalPin) {
+      _cancelPending();
+      return PinOutcome.cancelled;
+    }
+    if (pin == AppConstants.duressPin) {
+      _activate(
+        kind: AlertKind.silentSos,
+        trigger: AlertTrigger.duressPin,
+        silent: true,
+      );
+      return PinOutcome.duress;
+    }
+    return PinOutcome.wrongPin;
+  }
+
+  /// Stop an active alert with the normal PIN. The duress PIN is not accepted
+  /// here; it is only for the cancel prompt.
+  PinOutcome standDownWithPin(String pin) {
+    if (state.phase != EmergencyPhase.active) return PinOutcome.ignored;
+    if (pin != AppConstants.normalPin) return PinOutcome.wrongPin;
+    _resolve();
+    return PinOutcome.standDown;
+  }
+
+  /// Answer "Yes, I am OK" to the dead-man confirm prompt. Sends a heartbeat so
+  /// the cloud monitor re-arms.
+  Future<void> confirmSafe() async {
+    if (state.phase != EmergencyPhase.confirming) return;
+    final signal = _pendingSignal;
+    final config = ref.read(safetyConfigProvider);
+
+    _ticker?.cancel();
+    _ticker = null;
+    _deadline = null;
+    _pendingSignal = null;
+    _runToken++;
+
+    final status = ref.read(wearableServiceProvider).currentStatus;
+    final battery = status.batteryPercent ?? 100;
+    final point = _currentLocation();
+    if (signal != null) {
+      await ref
+          .read(cloudServiceProvider)
+          .recordHeartbeat(
+            HeartbeatPing(
+              sessionId: signal.sessionId,
+              batteryPercent: battery,
+              batteryLow: battery <= config.batteryLowPercent,
+              location: point,
+            ),
+          );
+    }
+    if (state.phase != EmergencyPhase.confirming) return;
+    state = EmergencyState(
+      phase: EmergencyPhase.idle,
+      lastIncident: state.lastIncident,
+    );
+    _applyBandLed(LedPattern.idle);
+  }
+
+  /// Answer the dead-man prompt by asking for help straight away.
+  void sendHelpNow() {
+    if (state.phase != EmergencyPhase.confirming) return;
+    _pendingSignal = null;
+    _activate(
+      kind: AlertKind.deadManSwitch,
+      trigger: AlertTrigger.deadManSwitch,
+      silent: false,
+    );
+  }
+
+  /// Close the resolved summary or battery notice and go back to idle.
+  void acknowledge() {
+    if (state.phase != EmergencyPhase.notice &&
+        state.phase != EmergencyPhase.resolved) {
+      return;
+    }
+    final endedAt = state.endedAt ?? DateTime.now();
+    final incident = _buildIncident(
+      endedAt: endedAt,
+      summary: state.summary,
+      log: state.log,
+    );
+    _stopRunningWork();
+    _pendingSignal = null;
+    _shakeDetector.reset();
+    state = EmergencyState(phase: EmergencyPhase.idle, lastIncident: incident);
+    _applyBandLed(LedPattern.idle);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input listeners
+  // ---------------------------------------------------------------------------
+
+  void _onWearableEvent(WearableEvent event) {
+    if (event.type == WearableEventType.buttonDoublePress) {
+      _startPending(AlertKind.sos, AlertTrigger.bandDoublePress);
+    } else if (event.type == WearableEventType.buttonLongPress) {
+      _startPending(AlertKind.sos, AlertTrigger.bandLongPress);
+    }
+  }
+
+  void _onGForce(double gForce) {
+    if (!_canStartNew) return;
+    if (_shakeDetector.addSample(gForce)) {
+      _startPending(AlertKind.sos, AlertTrigger.shake);
+    }
+  }
+
+  void _onDeadManSignal(DeadManSignal signal) {
+    if (state.phase == EmergencyPhase.pendingCancel ||
+        state.phase == EmergencyPhase.confirming ||
+        state.phase == EmergencyPhase.active ||
+        state.phase == EmergencyPhase.notice) {
+      return;
+    }
+    final config = ref.read(safetyConfigProvider);
+    final now = DateTime.now();
+    _stopRunningWork();
+    _shakeDetector.reset();
+
+    final alertId = _uuid.v4();
+    _alertId = alertId;
+    final location = signal.lastLocation ?? _currentLocation();
+
+    if (signal.kind == DeadManSignalKind.batteryDied) {
+      _pendingSignal = null;
+      state = EmergencyState(
+        phase: EmergencyPhase.notice,
+        kind: AlertKind.batteryDied,
+        trigger: AlertTrigger.deadManSwitch,
+        silent: true,
+        incidentId: alertId,
+        location: location,
+        startedAt: now,
+        log: [
+          _entry(
+            EventLogType.cloud,
+            'Cloud monitor: low battery was flagged and '
+            '${signal.missedHeartbeats} heartbeats were missed. Battery notice '
+            'goes to guardians only. No alarm.',
+          ),
+        ],
+        lastIncident: state.lastIncident,
+      );
+      _applyBandLed(LedPattern.idle);
+      unawaited(_sendBatteryNotice(alertId, location));
+      return;
+    }
+
+    _pendingSignal = signal;
+    _deadline = now.add(config.confirmWindow);
+    state = EmergencyState(
+      phase: EmergencyPhase.confirming,
+      kind: AlertKind.deadManSwitch,
+      trigger: AlertTrigger.deadManSwitch,
+      secondsLeft: _secondsLeft(now),
+      incidentId: alertId,
+      location: location,
+      startedAt: now,
+      log: [
+        _entry(
+          EventLogType.cloud,
+          'Cloud monitor: ${signal.missedHeartbeats} heartbeats missed. Asking '
+          '"Are you OK?" for ${config.confirmWindow.inSeconds} s.',
+        ),
+      ],
+      lastIncident: state.lastIncident,
+    );
+    _applyBandLed(LedPattern.warning);
+    _startTicker();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pending cancel window
+  // ---------------------------------------------------------------------------
+
+  bool _startPending(AlertKind kind, AlertTrigger trigger) {
+    if (!_canStartNew) return false;
+    final config = ref.read(safetyConfigProvider);
+    final now = DateTime.now();
+    _stopRunningWork();
+    _shakeDetector.reset();
+    _pendingSignal = null;
+
+    final alertId = _uuid.v4();
+    _alertId = alertId;
+    _deadline = now.add(config.cancelWindow);
+
+    state = EmergencyState(
+      phase: EmergencyPhase.pendingCancel,
+      kind: kind,
+      trigger: trigger,
+      silent: kind == AlertKind.silentSos,
+      secondsLeft: _secondsLeft(now),
+      incidentId: alertId,
+      location: _currentLocation(),
+      startedAt: now,
+      log: [
+        _entry(
+          EventLogType.trigger,
+          '${trigger.label} started ${kind.label}. Cancel window '
+          '${config.cancelWindow.inSeconds} s.',
+        ),
+      ],
+      lastIncident: state.lastIncident,
+    );
+    _applyBandLed(LedPattern.warning);
+    _confirmHaptic();
+    _startTicker();
+    return true;
+  }
+
+  void _cancelPending() {
+    _stopRunningWork();
+    _shakeDetector.reset();
+    _pendingSignal = null;
+    state = EmergencyState(
+      phase: EmergencyPhase.idle,
+      lastIncident: state.lastIncident,
+    );
+    _applyBandLed(LedPattern.idle);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Activation and resolution
+  // ---------------------------------------------------------------------------
+
+  void _activate({
+    required AlertKind kind,
+    required AlertTrigger trigger,
+    required bool silent,
+  }) {
+    final config = ref.read(safetyConfigProvider);
+    final now = DateTime.now();
+    _ticker?.cancel();
+    _ticker = null;
+    _deadline = null;
+    final token = ++_runToken;
+    final alertId = _alertId ?? _uuid.v4();
+    _alertId = alertId;
+    final location = state.location ?? _currentLocation();
+
+    state = EmergencyState(
+      phase: EmergencyPhase.active,
+      kind: kind,
+      trigger: trigger,
+      silent: silent,
+      incidentId: alertId,
+      location: location,
+      startedAt: state.startedAt ?? now,
+      log: [
+        ...state.log,
+        _entry(
+          EventLogType.trigger,
+          silent
+              ? 'Silent SOS active. No sound or vibration. Escalation started.'
+              : '${kind.label} active. Escalation started.',
+          silent: silent,
+        ),
+      ],
+      lastIncident: state.lastIncident,
+    );
+    _applyBandLed(silent ? LedPattern.silent : LedPattern.emergency);
+
+    final engine = EscalationEngine(
+      gateway: ref.read(alertGatewayProvider),
+      directory: ref.read(volunteerDirectoryProvider),
+      config: config,
+    );
+    _engine = engine;
+    unawaited(
+      engine.start(
+        alertId: alertId,
+        kind: kind,
+        trigger: trigger,
+        location: location,
+        guardians: ref.read(guardianListProvider),
+        destination: _journeyDestination(),
+        onStage: (tier, summary, dispatches) =>
+            _onStage(token, tier, summary, dispatches),
+      ),
+    );
+  }
+
+  Future<void> _sendBatteryNotice(String alertId, GeoPoint? location) async {
+    final token = _runToken;
+    final config = ref.read(safetyConfigProvider);
+    final engine = EscalationEngine(
+      gateway: ref.read(alertGatewayProvider),
+      directory: ref.read(volunteerDirectoryProvider),
+      config: config,
+    );
+    _engine = engine;
+    await engine.start(
+      alertId: alertId,
+      kind: AlertKind.batteryDied,
+      trigger: AlertTrigger.deadManSwitch,
+      location: location,
+      guardians: ref.read(guardianListProvider),
+      destination: _journeyDestination(),
+      onStage: (tier, summary, dispatches) =>
+          _onStage(token, tier, summary, dispatches),
+    );
+  }
+
+  void _onStage(
+    int token,
+    EscalationTier? tier,
+    String summary,
+    List<AlertDispatch> dispatches,
+  ) {
+    if (token != _runToken) return;
+    if (state.phase != EmergencyPhase.active &&
+        state.phase != EmergencyPhase.notice) {
+      return;
+    }
+    final now = DateTime.now();
+    final tiers = [...state.tiersActivated];
+    if (tier != null && !tiers.contains(tier)) tiers.add(tier);
+    final logs = <EventLogEntry>[
+      ...state.log,
+      _entry(EventLogType.escalation, summary),
+      for (final dispatch in dispatches)
+        _entry(EventLogType.alert, dispatch.note),
+    ];
+    state = state.copyWith(
+      tiersActivated: tiers,
+      dispatches: [...state.dispatches, ...dispatches],
+      log: logs,
+      endedAt: state.kind == AlertKind.batteryDied ? now : null,
+      summary: state.kind == AlertKind.batteryDied ? summary : null,
+    );
+  }
+
+  void _resolve() {
+    final endedAt = DateTime.now();
+    _stopRunningWork();
+    _pendingSignal = null;
+    _shakeDetector.reset();
+    final summary =
+        '${state.kind?.label ?? 'Alert'} ended by walker with PIN. Escalation '
+        'stopped. ${state.dispatches.length} simulated deliveries recorded.';
+    final log = [
+      ...state.log,
+      _entry(
+        EventLogType.system,
+        'Alert stood down with PIN. Escalation stopped.',
+      ),
+    ];
+    final incident = _buildIncident(
+      endedAt: endedAt,
+      summary: summary,
+      log: log,
+    );
+    if (state.silent) {
+      state = EmergencyState(
+        phase: EmergencyPhase.idle,
+        lastIncident: incident,
+      );
+    } else {
+      state = state.copyWith(
+        phase: EmergencyPhase.resolved,
+        endedAt: endedAt,
+        summary: summary,
+        log: log,
+        lastIncident: incident,
+      );
+    }
+    _applyBandLed(LedPattern.idle);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tick, helpers, and log
+  // ---------------------------------------------------------------------------
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(
+      const Duration(milliseconds: 50),
+      (_) => _onTick(),
+    );
+  }
+
+  void _onTick() {
+    final deadline = _deadline;
+    if (deadline == null) return;
+    final now = DateTime.now();
+    final remainingMs = deadline.difference(now).inMilliseconds;
+    if (remainingMs <= 0) {
+      _ticker?.cancel();
+      _ticker = null;
+      _deadline = null;
+      if (state.phase == EmergencyPhase.pendingCancel) {
+        final kind = state.kind ?? AlertKind.sos;
+        final trigger = state.trigger ?? AlertTrigger.inAppSos;
+        _activate(
+          kind: kind,
+          trigger: trigger,
+          silent: kind == AlertKind.silentSos,
+        );
+      } else if (state.phase == EmergencyPhase.confirming) {
+        _pendingSignal = null;
+        _activate(
+          kind: AlertKind.deadManSwitch,
+          trigger: AlertTrigger.deadManSwitch,
+          silent: false,
+        );
+      }
+      return;
+    }
+    final seconds = (remainingMs / 1000).ceil();
+    if ((state.phase == EmergencyPhase.pendingCancel ||
+            state.phase == EmergencyPhase.confirming) &&
+        seconds != state.secondsLeft) {
+      state = state.copyWith(secondsLeft: seconds);
+    }
+  }
+
+  int _secondsLeft(DateTime now) {
+    final deadline = _deadline;
+    if (deadline == null) return 0;
+    final remainingMs = deadline.difference(now).inMilliseconds;
+    if (remainingMs <= 0) return 0;
+    return (remainingMs / 1000).ceil();
+  }
+
+  void _stopRunningWork() {
+    _ticker?.cancel();
+    _ticker = null;
+    _deadline = null;
+    _engine?.stop();
+    _engine = null;
+    _runToken++;
+  }
+
+  GeoPoint? _currentLocation() {
+    final journey = ref.read(journeyControllerProvider);
+    final position = journey.position;
+    if (position != null) return position;
+    return ref.read(locationServiceProvider).currentPosition;
+  }
+
+  String? _journeyDestination() {
+    return ref.read(journeyControllerProvider).journey?.destination;
+  }
+
+  Incident _buildIncident({
+    required DateTime endedAt,
+    required String summary,
+    required List<EventLogEntry> log,
+  }) {
+    final journey = ref.read(journeyControllerProvider);
+    final snapshot = ref.read(cloudServiceProvider).latestHeartbeat;
+    return Incident(
+      id: state.incidentId ?? '',
+      kind: state.kind ?? AlertKind.sos,
+      trigger: state.trigger ?? AlertTrigger.inAppSos,
+      startedAt: state.startedAt ?? endedAt,
+      endedAt: endedAt,
+      silent: state.silent,
+      destination: journey.journey?.destination,
+      location: state.location,
+      tiersActivated: state.tiersActivated,
+      dispatches: state.dispatches,
+      log: log,
+      summary: summary,
+      heartbeatsSent: journey.heartbeatsSent,
+      missedHeartbeats: snapshot?.missedCount ?? 0,
+    );
+  }
+
+  void _applyBandLed(LedPattern pattern) {
+    unawaited(_ignoreErrors(ref.read(wearableServiceProvider).setLed(pattern)));
+  }
+
+  void _confirmHaptic() {
+    unawaited(_ignoreErrors(ref.read(wearableServiceProvider).confirmHaptic()));
+  }
+
+  Future<void> _ignoreErrors(Future<void> future) async {
+    try {
+      await future;
+    } catch (_) {
+      // A missing or disconnected band must not break the alert flow.
+    }
+  }
+
+  EventLogEntry _entry(
+    EventLogType type,
+    String message, {
+    bool silent = false,
+  }) {
+    return EventLogEntry(
+      id: _uuid.v4(),
+      at: DateTime.now(),
+      type: type,
+      message: message,
+      silent: silent,
+    );
+  }
+}
