@@ -1,0 +1,60 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/providers/app_providers.dart';
+import 'features/guardians/guardians_screen.dart';
+import 'features/home/home_screen.dart';
+import 'features/journey/journey_screen.dart';
+import 'features/journey/journey_setup_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
+
+abstract final class AppRoutes {
+  static const String onboarding = '/onboarding';
+  static const String home = '/home';
+  static const String guardians = '/guardians';
+  static const String journeyStart = '/journey/start';
+  static const String journey = '/journey';
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen<bool>(onboardingCompletedProvider, (_, _) {
+    refresh.value++;
+  });
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    initialLocation: AppRoutes.home,
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final done = ref.read(onboardingCompletedProvider);
+      final atOnboarding = state.matchedLocation == AppRoutes.onboarding;
+      if (!done && !atOnboarding) return AppRoutes.onboarding;
+      if (done && atOnboarding) return AppRoutes.home;
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: AppRoutes.onboarding,
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.home,
+        builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.guardians,
+        builder: (context, state) => const GuardiansScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.journeyStart,
+        builder: (context, state) => const JourneySetupScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.journey,
+        builder: (context, state) => const JourneyScreen(),
+      ),
+    ],
+  );
+});

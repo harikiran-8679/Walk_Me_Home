@@ -11,6 +11,7 @@ enum DemoSpeed { real, fast5x }
 /// - Tier 2: 10 s / 2 s
 /// - Tier 3: 30 s / 6 s
 /// - battery-low flag: 10% (both)
+/// - journey check-in reminder: 2 min / 24 s
 class SafetyConfig {
   const SafetyConfig({
     required this.speed,
@@ -21,6 +22,7 @@ class SafetyConfig {
     required this.tier2Delay,
     required this.tier3Delay,
     required this.batteryLowPercent,
+    this.journeyCheckInInterval = const Duration(minutes: 2),
     this.tier2RadiusMeters = 300,
     this.tier3RadiusMeters = 500,
   });
@@ -33,6 +35,9 @@ class SafetyConfig {
   final Duration tier2Delay;
   final Duration tier3Delay;
   final int batteryLowPercent;
+
+  /// How often the journey screen asks the walker to check in.
+  final Duration journeyCheckInInterval;
   final double tier2RadiusMeters;
   final double tier3RadiusMeters;
 
@@ -46,6 +51,7 @@ class SafetyConfig {
     tier2Delay: Duration(seconds: 10),
     tier3Delay: Duration(seconds: 30),
     batteryLowPercent: 10,
+    journeyCheckInInterval: Duration(minutes: 2),
   );
 
   /// Presentation timings. All timed intervals run 5x faster.
@@ -58,6 +64,7 @@ class SafetyConfig {
     tier2Delay: Duration(seconds: 2),
     tier3Delay: Duration(seconds: 6),
     batteryLowPercent: 10,
+    journeyCheckInInterval: Duration(seconds: 24),
   );
 
   static SafetyConfig forSpeed(DemoSpeed speed) =>
