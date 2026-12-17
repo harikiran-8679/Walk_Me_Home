@@ -261,7 +261,7 @@ class JourneyController extends Notifier<JourneyState> {
       return true;
     }
 
-    final config = _config ?? ref.read(safetyConfigProvider);
+    final SafetyConfig config = _config ?? ref.read(safetyConfigProvider);
     final location = ref.read(locationServiceProvider);
     _positionsSub = location.positions.listen(_onPosition);
     await location.startTracking();

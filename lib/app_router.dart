@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/providers/app_providers.dart';
+import 'features/demo_panel/metrics_screen.dart';
+import 'features/demo_panel/scenario_runner_screen.dart';
 import 'features/emergency/emergency_controller.dart';
 import 'features/emergency/emergency_screen.dart';
 import 'features/guardians/guardians_screen.dart';
@@ -20,6 +22,8 @@ abstract final class AppRoutes {
   static const String journey = '/journey';
   static const String emergency = '/emergency';
   static const String guardianView = '/guardian-view';
+  static const String demoScenarios = '/demo/scenarios';
+  static const String demoMetrics = '/demo/metrics';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -79,6 +83,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.guardianView,
         builder: (context, state) => const GuardianViewScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.demoScenarios,
+        builder: (context, state) => const ScenarioRunnerScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.demoMetrics,
+        builder: (context, state) => const MetricsScreen(),
       ),
     ],
   );

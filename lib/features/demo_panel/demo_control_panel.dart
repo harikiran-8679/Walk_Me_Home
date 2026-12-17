@@ -6,7 +6,6 @@ import '../../app_router.dart';
 import '../../core/constants/safety_config.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/wearable_status.dart';
 import '../journey/journey_controller.dart';

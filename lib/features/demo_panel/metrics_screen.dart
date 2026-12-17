@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
+import '../../domain/models/alert.dart';
 import '../../domain/models/heartbeat.dart';
 import '../emergency/emergency_controller.dart';
 import '../journey/journey_controller.dart';

@@ -20,7 +20,8 @@ class DemoMotionService implements MotionService {
   Stream<double> get gForce {
     final existing = _merged;
     if (existing != null) return existing.stream;
-    final controller = StreamController<double>.broadcast(
+    late final StreamController<double> controller;
+    controller = StreamController<double>.broadcast(
       onListen: () {
         _subscriptions.add(
           base.gForce.listen(
