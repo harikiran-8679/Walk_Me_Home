@@ -1,6 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/app_providers.dart';
 import '../../domain/models/alert.dart';
+
+/// Immutable measurements and the runner's observed outcome for one run.
+typedef ScenarioResult = ({
+  String code,
+  bool passed,
+  String reason,
+  int heartbeatsSent,
+  int missedHeartbeats,
+  Duration? triggerToTier1,
+  Duration? silenceToEscalation,
+});
 
 /// Demo session metrics shown in the Metrics panel.
 class DemoMetrics {
@@ -11,6 +23,9 @@ class DemoMetrics {
     this.silentAlerts = 0,
     this.batteryNotices = 0,
     this.deadManPrompts = 0,
+    this.lastRun,
+    this.results = const {},
+    this.lastSilenceToEscalation,
     this.lastKind,
     this.lastTrigger,
     this.lastTriggerToTier1,
@@ -27,6 +42,11 @@ class DemoMetrics {
   final int batteryNotices;
   final int deadManPrompts;
 
+  /// Latest completed run for each scenario in this app session.
+  final Map<String, ScenarioResult> results;
+  final ScenarioResult? lastRun;
+  final Duration? lastSilenceToEscalation;
+
   /// Kind and trigger of the most recent alert or notice.
   final AlertKind? lastKind;
   final AlertTrigger? lastTrigger;
@@ -40,6 +60,8 @@ class DemoMetrics {
   final int lastTierCount;
 
   DemoMetrics copyWith({
+    ScenarioResult? lastRun,
+    Duration? lastSilenceToEscalation,
     int? totalHeartbeatsSent,
     int? alertsStarted,
     int? alertsResolved,
@@ -52,6 +74,12 @@ class DemoMetrics {
     int? lastTierCount,
   }) {
     return DemoMetrics(
+      lastRun: lastRun ?? this.lastRun,
+      results: lastRun == null
+          ? results
+          : Map.unmodifiable({...results, lastRun.code: lastRun}),
+      lastSilenceToEscalation:
+          lastSilenceToEscalation ?? this.lastSilenceToEscalation,
       totalHeartbeatsSent: totalHeartbeatsSent ?? this.totalHeartbeatsSent,
       alertsStarted: alertsStarted ?? this.alertsStarted,
       alertsResolved: alertsResolved ?? this.alertsResolved,
@@ -70,19 +98,64 @@ class DemoMetrics {
 
 /// Session metrics for the Metrics panel. Updated by the journey and emergency
 /// controllers; no screen has to compute timings itself.
-final demoMetricsProvider =
-    NotifierProvider<DemoMetricsController, DemoMetrics>(
-      DemoMetricsController.new,
-    );
+final demoMetricsProvider = NotifierProvider<MetricsCollector, DemoMetrics>(
+  MetricsCollector.new,
+);
 
-class DemoMetricsController extends Notifier<DemoMetrics> {
+class MetricsCollector extends Notifier<DemoMetrics> {
+  DateTime? _lastHeartbeatAt;
+  String? _code;
+  int _sentAtStart = 0;
+  int _missed = 0;
+  bool _hasRunAlert = false;
+
   @override
-  DemoMetrics build() => const DemoMetrics();
+  DemoMetrics build() {
+    final cloud = ref.read(cloudServiceProvider);
+    var previous = cloud.latestHeartbeat;
+    final subscription = cloud.heartbeatUpdates.listen((snapshot) {
+      // Misses are consecutive counts. Count only new misses, even after rearming.
+      final baseline = previous?.sessionId == snapshot.sessionId
+          ? previous!.missedCount
+          : 0;
+      previous = snapshot;
+      if (_code != null && snapshot.missedCount > baseline) {
+        _missed += snapshot.missedCount - baseline;
+      }
+    });
+    ref.onDispose(subscription.cancel);
+    return const DemoMetrics();
+  }
+
+  void beginScenario(String code) {
+    if (_code != null) throw StateError('A scenario is already running');
+    _code = code;
+    _sentAtStart = state.totalHeartbeatsSent;
+    _missed = 0;
+    _hasRunAlert = false;
+  }
+
+  void finishScenario({required bool passed, required String reason}) {
+    final code = _code;
+    if (code == null) throw StateError('No scenario is running');
+    _code = null;
+    state = state.copyWith(
+      lastRun: (
+        code: code,
+        passed: passed,
+        reason: reason,
+        heartbeatsSent: state.totalHeartbeatsSent - _sentAtStart,
+        missedHeartbeats: _missed,
+        triggerToTier1: _hasRunAlert ? state.lastTriggerToTier1 : null,
+        silenceToEscalation: _hasRunAlert
+            ? state.lastSilenceToEscalation
+            : null,
+      ),
+    );
+  }
 
   void recordHeartbeatSent() {
-    state = state.copyWith(
-      totalHeartbeatsSent: state.totalHeartbeatsSent + 1,
-    );
+    state = state.copyWith(totalHeartbeatsSent: state.totalHeartbeatsSent + 1);
   }
 
   void recordDeadManPrompt() {
@@ -94,8 +167,13 @@ class DemoMetricsController extends Notifier<DemoMetrics> {
     required AlertTrigger trigger,
     required bool silent,
     bool notice = false,
+    DateTime? lastHeartbeatAt,
   }) {
+    _lastHeartbeatAt = kind == AlertKind.deadManSwitch ? lastHeartbeatAt : null;
+    _hasRunAlert = _code != null;
     state = DemoMetrics(
+      lastRun: state.lastRun,
+      results: state.results,
       totalHeartbeatsSent: state.totalHeartbeatsSent,
       alertsStarted: state.alertsStarted + (notice ? 0 : 1),
       alertsResolved: state.alertsResolved,
@@ -112,11 +190,15 @@ class DemoMetricsController extends Notifier<DemoMetrics> {
     required EscalationTier tier,
     required Duration triggerToTier,
     Duration? tier1ToTier,
+    DateTime? deliveredAt,
   }) {
     switch (tier) {
       case EscalationTier.tier1:
         state = state.copyWith(
           lastTriggerToTier1: triggerToTier,
+          lastSilenceToEscalation: _lastHeartbeatAt == null
+              ? null
+              : deliveredAt?.difference(_lastHeartbeatAt!),
           lastTierCount: 1,
         );
       case EscalationTier.tier2:

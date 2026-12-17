@@ -243,9 +243,6 @@ class JourneyController extends Notifier<JourneyState> {
       _heartbeatTimer = null;
       _checkInTimer?.cancel();
       _checkInTimer = null;
-      await _positionsSub?.cancel();
-      _positionsSub = null;
-      await ref.read(locationServiceProvider).stopTracking();
       state = state.copyWith(
         phoneSilent: true,
         checkInDue: false,
@@ -258,6 +255,9 @@ class JourneyController extends Notifier<JourneyState> {
           ),
         ],
       );
+      await _positionsSub?.cancel();
+      _positionsSub = null;
+      await ref.read(locationServiceProvider).stopTracking();
       return true;
     }
 

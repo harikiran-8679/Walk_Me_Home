@@ -10,6 +10,9 @@ import 'package:walk_me_home/domain/models/alert.dart';
 import 'package:walk_me_home/domain/models/heartbeat.dart';
 import 'package:walk_me_home/domain/services/motion_service.dart';
 import 'package:walk_me_home/domain/models/wearable_event.dart';
+import 'package:walk_me_home/features/demo_panel/demo_controller.dart';
+import 'package:walk_me_home/features/demo_panel/demo_metrics.dart';
+import 'package:walk_me_home/features/journey/journey_controller.dart';
 import 'package:walk_me_home/features/emergency/emergency_controller.dart';
 import 'package:walk_me_home/features/emergency/shake_detector.dart';
 import 'package:walk_me_home/features/guardians/guardian_controller.dart';
@@ -465,4 +468,152 @@ void main() {
       expect(idle.lastIncident?.kind, AlertKind.batteryDied);
     },
   );
+  group('Demo controls', () {
+    late ProviderContainer container;
+    late EmergencyController controller;
+    late MockCloud cloud;
+    EmergencyState current() => container.read(emergencyControllerProvider);
+
+    setUp(() {
+      final motion = _TestMotionService();
+      addTearDown(motion.dispose);
+      container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(InMemoryStore()),
+          safetyConfigProvider.overrideWithValue(_fastConfig),
+          motionServiceProvider.overrideWithValue(motion),
+        ],
+      );
+      addTearDown(container.dispose);
+      controller = container.read(emergencyControllerProvider.notifier);
+      cloud = container.read(cloudServiceProvider) as MockCloud;
+    });
+
+    test(
+      'phone off blocks check-in and confirmation while the cloud escalates',
+      () async {
+        final journey = container.read(journeyControllerProvider.notifier);
+        final collector = container.read(demoMetricsProvider.notifier);
+        collector.beginScenario('B');
+        expect(
+          await journey.startJourney(destination: 'Home', expectedMinutes: 15),
+          isTrue,
+        );
+        final before = cloud.latestHeartbeat!;
+        final off = journey.setPhoneSilent(true);
+        await journey.checkIn();
+        expect(await off, isTrue);
+        expect(cloud.monitor.isRunning, isTrue);
+        await _waitFor(() => current().isConfirming);
+        await controller.confirmSafe();
+        expect(current().isConfirming, isTrue);
+        await _waitFor(
+          () => current().tiersActivated.contains(EscalationTier.tier1),
+        );
+        expect(current().kind, AlertKind.deadManSwitch);
+        expect(cloud.latestHeartbeat!.receivedCount, before.receivedCount);
+        expect(cloud.latestHeartbeat!.lastReceivedAt, before.lastReceivedAt);
+        expect(cloud.monitor.isRunning, isTrue);
+        collector.finishScenario(passed: true, reason: 'Tier 1 delivered');
+        final result = container.read(demoMetricsProvider).lastRun!;
+        expect(result.heartbeatsSent, before.receivedCount);
+        expect(result.missedHeartbeats, cloud.latestHeartbeat!.missedCount);
+        expect(result.missedHeartbeats, greaterThanOrEqualTo(3));
+        final tier1 = current().dispatches.last.at;
+        expect(
+          result.silenceToEscalation,
+          tier1.difference(before.lastReceivedAt!),
+        );
+        expect(result.triggerToTier1, tier1.difference(current().startedAt!));
+        expect(await journey.setPhoneSilent(false), isTrue);
+        expect(
+          cloud.latestHeartbeat!.receivedCount,
+          greaterThan(before.receivedCount),
+        );
+        expect(cloud.latestHeartbeat!.missedCount, 0);
+        expect(container.read(demoMetricsProvider).results['B'], result);
+      },
+    );
+
+    for (final phase in EmergencyPhase.values) {
+      test(
+        'SMS fallback retries and logs on reconnect during ${phase.name}',
+        () async {
+          final actions = container.read(demoActionsProvider);
+          await actions.setInternetAvailable(false);
+          Future<void> startMonitor(int battery) => cloud.startMonitoring(
+            MonitoringSession(
+              id: 'retry',
+              startedAt: DateTime.now(),
+              batteryPercent: battery,
+              heartbeatInterval: _fastConfig.heartbeatInterval,
+              missedHeartbeatThreshold: _fastConfig.missedHeartbeatThreshold,
+              batteryLowPercent: _fastConfig.batteryLowPercent,
+            ),
+          );
+          if (phase == EmergencyPhase.notice) {
+            await startMonitor(5);
+          } else {
+            expect(controller.triggerInAppSos(), isTrue);
+            controller.sendNow();
+          }
+          await _waitFor(() => current().dispatches.isNotEmpty);
+          final originalId = current().incidentId;
+          expect(
+            current().dispatches.every(
+              (d) =>
+                  d.channel == DeliveryChannel.smsFallback && d.queuedForRetry,
+            ),
+            isTrue,
+          );
+          if (phase != EmergencyPhase.active &&
+              phase != EmergencyPhase.notice) {
+            expect(controller.standDownWithPin('1234'), PinOutcome.standDown);
+            if (phase != EmergencyPhase.resolved) controller.acknowledge();
+            if (phase == EmergencyPhase.pendingCancel) {
+              controller.triggerInAppSos();
+            }
+            if (phase == EmergencyPhase.confirming) {
+              await startMonitor(90);
+              await _waitFor(() => current().isConfirming);
+            }
+          }
+          expect(current().phase, phase);
+          final queued = actions.queuedAlerts;
+          expect(queued, greaterThan(0));
+          expect(await actions.setInternetAvailable(true), queued);
+          expect(actions.queuedAlerts, 0);
+          expect(current().phase, phase);
+          expect(
+            current().log.where(
+              (e) => e.message.contains('after internet returned'),
+            ),
+            hasLength(queued),
+          );
+          final same = current().incidentId == originalId;
+          final deliveries = same
+              ? current().dispatches
+              : current().lastIncident!.dispatches;
+          expect(
+            deliveries.where(
+              (d) =>
+                  d.alertId == originalId &&
+                  d.channel == DeliveryChannel.appAlert,
+            ),
+            hasLength(queued),
+          );
+          if (!same) {
+            expect(current().dispatches, isEmpty);
+            expect(
+              current().lastIncident!.log.where(
+                (e) => e.message.contains('after internet returned'),
+              ),
+              hasLength(queued),
+            );
+          }
+          expect(await actions.setInternetAvailable(true), 0);
+        },
+      );
+    }
+  });
 }

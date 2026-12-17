@@ -239,6 +239,7 @@ class EmergencyController extends Notifier<EmergencyState> {
   /// the cloud monitor re-arms.
   Future<void> confirmSafe() async {
     if (state.phase != EmergencyPhase.confirming) return;
+    if (ref.read(journeyControllerProvider).phoneSilent) return;
     final signal = _pendingSignal;
     final config = ref.read(safetyConfigProvider);
 
@@ -262,6 +263,7 @@ class EmergencyController extends Notifier<EmergencyState> {
               location: point,
             ),
           );
+      ref.read(demoMetricsProvider.notifier).recordHeartbeatSent();
     }
     if (state.phase != EmergencyPhase.confirming) return;
     state = EmergencyState(
@@ -274,7 +276,6 @@ class EmergencyController extends Notifier<EmergencyState> {
   /// Answer the dead-man prompt by asking for help straight away.
   void sendHelpNow() {
     if (state.phase != EmergencyPhase.confirming) return;
-    _pendingSignal = null;
     _activate(
       kind: AlertKind.deadManSwitch,
       trigger: AlertTrigger.deadManSwitch,
@@ -285,18 +286,26 @@ class EmergencyController extends Notifier<EmergencyState> {
   /// Adds simulated deliveries that were queued while internet was off.
   void recordRetriedDispatches(List<AlertDispatch> retried) {
     if (retried.isEmpty) return;
-    if (state.phase != EmergencyPhase.active &&
-        state.phase != EmergencyPhase.notice &&
-        state.phase != EmergencyPhase.resolved) {
-      return;
-    }
+    // A reconnect can arrive after dismissal or during a different alert.
+    final last = state.lastIncident;
+    final previous = retried.where((d) => d.alertId == last?.id).toList();
+    EventLogEntry entry(AlertDispatch dispatch) => _entry(
+      EventLogType.alert,
+      dispatch.note,
+      silent: dispatch.alertId == last?.id ? last!.silent : state.silent,
+    );
     state = state.copyWith(
-      dispatches: [...state.dispatches, ...retried],
-      log: [
-        ...state.log,
-        for (final dispatch in retried)
-          _entry(EventLogType.alert, dispatch.note, silent: state.silent),
+      dispatches: [
+        ...state.dispatches,
+        ...retried.where((d) => d.alertId == state.incidentId),
       ],
+      log: [...state.log, ...retried.map(entry)],
+      lastIncident: previous.isEmpty
+          ? last
+          : last!.copyWith(
+              dispatches: [...last.dispatches, ...previous],
+              log: [...last.log, ...previous.map(entry)],
+            ),
     );
   }
 
@@ -508,7 +517,13 @@ class EmergencyController extends Notifier<EmergencyState> {
     _tier1At = null;
     ref
         .read(demoMetricsProvider.notifier)
-        .recordAlertStarted(kind: kind, trigger: trigger, silent: silent);
+        .recordAlertStarted(
+          kind: kind,
+          trigger: trigger,
+          silent: silent,
+          lastHeartbeatAt: _pendingSignal?.lastHeartbeatAt,
+        );
+    _pendingSignal = null;
 
     final engine = EscalationEngine(
       gateway: ref.read(alertGatewayProvider),
@@ -586,10 +601,21 @@ class EmergencyController extends Notifier<EmergencyState> {
           ? Duration.zero
           : now.difference(startedAt);
       if (tier == EscalationTier.tier1) {
-        _tier1At = now;
+        final delivered = dispatches.where(
+          (d) => d.status == AlertDispatchStatus.delivered,
+        );
+        if (delivered.isEmpty) return;
+        final tier1At = delivered.last.at;
+        _tier1At = tier1At;
         ref
             .read(demoMetricsProvider.notifier)
-            .recordTier(tier: tier, triggerToTier: elapsed);
+            .recordTier(
+              tier: tier,
+              triggerToTier: startedAt == null
+                  ? elapsed
+                  : tier1At.difference(startedAt),
+              deliveredAt: tier1At,
+            );
       } else {
         final tier1At = _tier1At;
         ref
@@ -597,9 +623,7 @@ class EmergencyController extends Notifier<EmergencyState> {
             .recordTier(
               tier: tier,
               triggerToTier: elapsed,
-              tier1ToTier: tier1At == null
-                  ? null
-                  : now.difference(tier1At),
+              tier1ToTier: tier1At == null ? null : now.difference(tier1At),
             );
       }
     }
@@ -677,7 +701,6 @@ class EmergencyController extends Notifier<EmergencyState> {
           silent: kind == AlertKind.silentSos,
         );
       } else if (state.phase == EmergencyPhase.confirming) {
-        _pendingSignal = null;
         _activate(
           kind: AlertKind.deadManSwitch,
           trigger: AlertTrigger.deadManSwitch,

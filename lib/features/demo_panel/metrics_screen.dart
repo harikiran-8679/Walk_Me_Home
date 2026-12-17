@@ -103,6 +103,10 @@ class MetricsScreen extends ConsumerWidget {
                             _duration(metrics.lastTriggerToTier1),
                           ),
                           _MetricRowData(
+                            'Silence to Tier 1',
+                            _duration(metrics.lastSilenceToEscalation),
+                          ),
+                          _MetricRowData(
                             'Tier 1 to Tier 2',
                             _duration(metrics.lastTier1ToTier2),
                           ),
@@ -253,9 +257,7 @@ class _MetricCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(row.label, style: textTheme.bodyMedium),
-                  ),
+                  Expanded(child: Text(row.label, style: textTheme.bodyMedium)),
                   const SizedBox(width: 12),
                   Text(
                     row.value,
