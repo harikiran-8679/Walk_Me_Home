@@ -11,6 +11,7 @@ import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
 import '../../domain/models/incident.dart';
 import '../../domain/models/wearable_event.dart';
+import '../demo_panel/demo_metrics.dart';
 import '../guardians/guardian_controller.dart';
 import '../journey/journey_controller.dart';
 import 'escalation_engine.dart';
@@ -149,6 +150,8 @@ class EmergencyController extends Notifier<EmergencyState> {
   DeadManSignal? _pendingSignal;
   String? _alertId;
   int _runToken = 0;
+  DateTime? _alertStartedAt;
+  DateTime? _tier1At;
 
   @override
   EmergencyState build() {
@@ -279,6 +282,24 @@ class EmergencyController extends Notifier<EmergencyState> {
     );
   }
 
+  /// Adds simulated deliveries that were queued while internet was off.
+  void recordRetriedDispatches(List<AlertDispatch> retried) {
+    if (retried.isEmpty) return;
+    if (state.phase != EmergencyPhase.active &&
+        state.phase != EmergencyPhase.notice &&
+        state.phase != EmergencyPhase.resolved) {
+      return;
+    }
+    state = state.copyWith(
+      dispatches: [...state.dispatches, ...retried],
+      log: [
+        ...state.log,
+        for (final dispatch in retried)
+          _entry(EventLogType.alert, dispatch.note, silent: state.silent),
+      ],
+    );
+  }
+
   /// Close the resolved summary or battery notice and go back to idle.
   void acknowledge() {
     if (state.phase != EmergencyPhase.notice &&
@@ -335,6 +356,16 @@ class EmergencyController extends Notifier<EmergencyState> {
 
     if (signal.kind == DeadManSignalKind.batteryDied) {
       _pendingSignal = null;
+      _alertStartedAt = now;
+      _tier1At = null;
+      ref
+          .read(demoMetricsProvider.notifier)
+          .recordAlertStarted(
+            kind: AlertKind.batteryDied,
+            trigger: AlertTrigger.deadManSwitch,
+            silent: true,
+            notice: true,
+          );
       state = EmergencyState(
         phase: EmergencyPhase.notice,
         kind: AlertKind.batteryDied,
@@ -359,6 +390,7 @@ class EmergencyController extends Notifier<EmergencyState> {
     }
 
     _pendingSignal = signal;
+    ref.read(demoMetricsProvider.notifier).recordDeadManPrompt();
     _deadline = now.add(config.confirmWindow);
     state = EmergencyState(
       phase: EmergencyPhase.confirming,
@@ -472,11 +504,17 @@ class EmergencyController extends Notifier<EmergencyState> {
       lastIncident: state.lastIncident,
     );
     _applyBandLed(silent ? LedPattern.silent : LedPattern.emergency);
+    _alertStartedAt = state.startedAt ?? now;
+    _tier1At = null;
+    ref
+        .read(demoMetricsProvider.notifier)
+        .recordAlertStarted(kind: kind, trigger: trigger, silent: silent);
 
     final engine = EscalationEngine(
       gateway: ref.read(alertGatewayProvider),
       directory: ref.read(volunteerDirectoryProvider),
       config: config,
+      isInternetAvailable: () => ref.read(internetAvailableProvider),
     );
     _engine = engine;
     unawaited(
@@ -500,6 +538,7 @@ class EmergencyController extends Notifier<EmergencyState> {
       gateway: ref.read(alertGatewayProvider),
       directory: ref.read(volunteerDirectoryProvider),
       config: config,
+      isInternetAvailable: () => ref.read(internetAvailableProvider),
     );
     _engine = engine;
     await engine.start(
@@ -541,13 +580,41 @@ class EmergencyController extends Notifier<EmergencyState> {
       endedAt: state.kind == AlertKind.batteryDied ? now : null,
       summary: state.kind == AlertKind.batteryDied ? summary : null,
     );
+    if (tier != null) {
+      final startedAt = _alertStartedAt ?? state.startedAt;
+      final elapsed = startedAt == null
+          ? Duration.zero
+          : now.difference(startedAt);
+      if (tier == EscalationTier.tier1) {
+        _tier1At = now;
+        ref
+            .read(demoMetricsProvider.notifier)
+            .recordTier(tier: tier, triggerToTier: elapsed);
+      } else {
+        final tier1At = _tier1At;
+        ref
+            .read(demoMetricsProvider.notifier)
+            .recordTier(
+              tier: tier,
+              triggerToTier: elapsed,
+              tier1ToTier: tier1At == null
+                  ? null
+                  : now.difference(tier1At),
+            );
+      }
+    }
   }
 
   void _resolve() {
     final endedAt = DateTime.now();
+    if (state.kind != AlertKind.batteryDied) {
+      ref.read(demoMetricsProvider.notifier).recordAlertResolved();
+    }
     _stopRunningWork();
     _pendingSignal = null;
     _shakeDetector.reset();
+    _alertStartedAt = null;
+    _tier1At = null;
     final summary =
         '${state.kind?.label ?? 'Alert'} ended by walker with PIN. Escalation '
         'stopped. ${state.dispatches.length} simulated deliveries recorded.';

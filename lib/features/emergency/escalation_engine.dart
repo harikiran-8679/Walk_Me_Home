@@ -34,11 +34,16 @@ class EscalationEngine {
     required this.gateway,
     required this.directory,
     required this.config,
+    required this.isInternetAvailable,
   });
 
   final AlertGateway gateway;
   final VolunteerDirectory directory;
   final SafetyConfig config;
+
+  /// Read for every send. When false, the gateway sends SMS fallback and
+  /// queues the data alert for retry.
+  final bool Function() isInternetAvailable;
 
   final Set<String> _notifiedVolunteerIds = <String>{};
   Timer? _tier2Timer;
@@ -389,6 +394,7 @@ class EscalationEngine {
         recipients: recipients,
         location: shareLocation ? location : null,
         shareLocation: shareLocation,
+        internetAvailable: isInternetAvailable(),
         audioClipLabel: 'Audio clip (simulated)',
         liveLinkLabel: shareLocation ? 'Live location link (simulated)' : null,
       ),

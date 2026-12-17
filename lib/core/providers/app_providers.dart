@@ -10,6 +10,7 @@ import '../../data/mock/mock_location_service.dart';
 import '../../data/mock/mock_volunteer_directory.dart';
 import '../../data/mock/mock_wearable_service.dart';
 import '../../data/repositories/guardian_repository.dart';
+import '../../data/sensors/demo_motion_service.dart';
 import '../../data/sensors/sensor_motion_service.dart';
 import '../../domain/models/wearable_status.dart';
 import '../../domain/services/alert_gateway.dart';
@@ -48,6 +49,19 @@ class OnboardingController extends Notifier<bool> {
     state = true;
     await ref.read(keyValueStoreProvider).setBool(storageKey, true);
   }
+}
+
+/// Simulated internet state for the Demo Control Panel and alert gateway.
+final internetAvailableProvider =
+    NotifierProvider<InternetAvailableController, bool>(
+      InternetAvailableController.new,
+    );
+
+class InternetAvailableController extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void setAvailable(bool value) => state = value;
 }
 
 /// Timing speed for the timed safety steps. Persisted locally.
@@ -137,11 +151,16 @@ final volunteerDirectoryProvider = Provider<VolunteerDirectory>((ref) {
   return const MockVolunteerDirectory();
 });
 
-/// Phone motion for the shake trigger. Tests override this with a fake stream.
-final motionServiceProvider = Provider<MotionService>((ref) {
-  final service = SensorMotionService();
+/// Real sensor stream plus demo shake injection. Demo tooling calls this.
+final demoMotionServiceProvider = Provider<DemoMotionService>((ref) {
+  final service = DemoMotionService(base: SensorMotionService());
   ref.onDispose(() {
     unawaited(service.dispose());
   });
   return service;
+});
+
+/// Phone motion for the shake trigger. Tests override this with a fake stream.
+final motionServiceProvider = Provider<MotionService>((ref) {
+  return ref.watch(demoMotionServiceProvider);
 });

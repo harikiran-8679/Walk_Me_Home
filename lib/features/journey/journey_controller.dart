@@ -11,6 +11,7 @@ import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
+import '../demo_panel/demo_metrics.dart';
 
 /// Active journey state shown by the journey screen and the home card.
 class JourneyState {
@@ -28,6 +29,7 @@ class JourneyState {
     this.batteryPercent = 100,
     this.bandLinkLost = false,
     this.monitoring = false,
+    this.phoneSilent = false,
     this.log = const [],
   });
 
@@ -52,6 +54,10 @@ class JourneyState {
 
   /// True while the cloud heartbeat monitor is registered for this journey.
   final bool monitoring;
+
+  /// True while the demo phone-off switch stops heartbeats.
+  /// The cloud monitor keeps running.
+  final bool phoneSilent;
   final List<EventLogEntry> log;
 
   bool get isActive => journey?.isActive ?? false;
@@ -70,6 +76,7 @@ class JourneyState {
     int? batteryPercent,
     bool? bandLinkLost,
     bool? monitoring,
+    bool? phoneSilent,
     List<EventLogEntry>? log,
   }) {
     return JourneyState(
@@ -86,6 +93,7 @@ class JourneyState {
       batteryPercent: batteryPercent ?? this.batteryPercent,
       bandLinkLost: bandLinkLost ?? this.bandLinkLost,
       monitoring: monitoring ?? this.monitoring,
+      phoneSilent: phoneSilent ?? this.phoneSilent,
       log: log ?? this.log,
     );
   }
@@ -174,6 +182,7 @@ class JourneyController extends Notifier<JourneyState> {
       batteryPercent: bandBattery,
       bandLinkLost: !bandStatus.isConnected,
       monitoring: false,
+      phoneSilent: false,
       checkIns: const [],
       log: [
         _entry(
@@ -222,10 +231,66 @@ class JourneyController extends Notifier<JourneyState> {
     return true;
   }
 
+  /// Demo phone-off switch. Phone off stops heartbeats and location updates,
+  /// but the cloud monitor keeps running. Phone on resumes them.
+  Future<bool> setPhoneSilent(bool silent) async {
+    final journey = state.journey;
+    if (journey == null || !journey.isActive) return false;
+    if (silent == state.phoneSilent) return true;
+
+    if (silent) {
+      _heartbeatTimer?.cancel();
+      _heartbeatTimer = null;
+      _checkInTimer?.cancel();
+      _checkInTimer = null;
+      await _positionsSub?.cancel();
+      _positionsSub = null;
+      await ref.read(locationServiceProvider).stopTracking();
+      state = state.copyWith(
+        phoneSilent: true,
+        checkInDue: false,
+        log: [
+          ...state.log,
+          _entry(
+            EventLogType.system,
+            'Demo: phone switched off. Heartbeats stopped. The cloud monitor '
+            'keeps running.',
+          ),
+        ],
+      );
+      return true;
+    }
+
+    final config = _config ?? ref.read(safetyConfigProvider);
+    final location = ref.read(locationServiceProvider);
+    _positionsSub = location.positions.listen(_onPosition);
+    await location.startTracking();
+    _heartbeatTimer = Timer.periodic(
+      config.heartbeatInterval,
+      (_) => unawaited(_sendHeartbeat()),
+    );
+    _checkInTimer = Timer.periodic(
+      config.journeyCheckInInterval,
+      (_) => _markCheckInDue(),
+    );
+    state = state.copyWith(
+      phoneSilent: false,
+      log: [
+        ...state.log,
+        _entry(
+          EventLogType.system,
+          'Demo: phone switched back on. Heartbeats resumed.',
+        ),
+      ],
+    );
+    await _sendHeartbeat();
+    return true;
+  }
+
   /// The walker confirms they are safe. Sends a heartbeat right away.
   Future<void> checkIn() async {
     final journey = state.journey;
-    if (journey == null || !journey.isActive) return;
+    if (journey == null || !journey.isActive || state.phoneSilent) return;
     final now = DateTime.now();
     state = state.copyWith(
       checkInDue: false,
@@ -277,6 +342,7 @@ class JourneyController extends Notifier<JourneyState> {
         endReason: reason,
       ),
       monitoring: false,
+      phoneSilent: false,
       checkInDue: false,
       atDestination: false,
       remaining: Duration.zero,
@@ -289,6 +355,7 @@ class JourneyController extends Notifier<JourneyState> {
     final config = _config;
     if (journey == null || !journey.isActive) return;
     if (config == null || !state.monitoring) return;
+    if (state.phoneSilent) return;
 
     final battery =
         ref.read(wearableServiceProvider).currentStatus.batteryPercent ??
@@ -310,6 +377,7 @@ class JourneyController extends Notifier<JourneyState> {
     final current = state.journey;
     if (current != null && current.id == journey.id && current.isActive) {
       state = state.copyWith(heartbeatsSent: state.heartbeatsSent + 1);
+      ref.read(demoMetricsProvider.notifier).recordHeartbeatSent();
     }
   }
 
