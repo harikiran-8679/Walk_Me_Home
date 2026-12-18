@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
+import '../../domain/models/wearable_status.dart';
 import '../../domain/services/cloud_service.dart';
 
 Future<int?> phoneBattery() async {
@@ -54,7 +55,24 @@ class RemoteCloudService implements CloudService {
   String? _token;
   Timer? _timer;
   DateTime? _lastResponse;
-  int? _incident;
+  String? _incident;
+  bool _bandAlarm = false;
+  final _bands = StreamController<WearableStatus>.broadcast();
+  WearableStatus _band = const WearableStatus(
+    connection: BandConnection.disconnected,
+  );
+  @override
+  WearableStatus get currentStatus => _band;
+  @override
+  Stream<WearableStatus> get status => _bands.stream;
+  @override
+  Future<void> pairBand(String id, String code) async {
+    final session = _session;
+    if (session == null) throw const CloudFailure();
+    await _request('/sessions/$session/pair', {'band_id': id, 'code': code});
+    await _poll(session);
+  }
+
   bool _polling = false;
   HeartbeatSnapshot? _latest;
 
@@ -143,11 +161,13 @@ class RemoteCloudService implements CloudService {
   Future<void> recordHeartbeat(HeartbeatPing ping) async {
     final id = ping.sessionId;
     if (id != _session) return;
+    final bandAction = _bandAlarm && ping.action != PhoneAction.heartbeat;
     final percent = await battery();
     if (_session != id) return;
     final body = {
       'event_id': const Uuid().v4(),
       'type': ping.action.name,
+      'source': bandAction ? 'band' : 'phone',
       'battery': percent,
       'battery_low': percent != null && percent <= 10,
       ...?ping.location?.toJson(),
@@ -158,7 +178,9 @@ class RemoteCloudService implements CloudService {
       _accept(id, data);
       if ((ping.action == PhoneAction.confirm ||
               ping.action == PhoneAction.resolve) &&
-          data['status'] != 'watching') {
+          (bandAction
+              ? (data['band'] == null || data['band']['status'] != 'pending')
+              : data['status'] != 'watching')) {
         throw const CloudFailure();
       }
     } catch (_) {
@@ -187,10 +209,45 @@ class RemoteCloudService implements CloudService {
     );
     _latest = snapshot;
     _updates.add(snapshot);
-    final status = data['status'] as String;
-    if (status == 'watching' || _incident == data['incident']) return;
-    _incident = data['incident'];
-    final deadline = DateTime.tryParse(data['deadline'] ?? '');
+    final band = data['band'] as Map<String, dynamic>?;
+    if (band != null) {
+      final seen = DateTime.tryParse(band['last_heartbeat'] ?? '');
+      final connected =
+          seen != null && now.difference(seen).inSeconds < 30 ~/ speed;
+      _band = WearableStatus(
+        connection: connected
+            ? BandConnection.connected
+            : BandConnection.disconnected,
+        bandId: band['band_id'],
+        signal: band['signal'],
+        lat: (band['lat'] as num?)?.toDouble(),
+        lng: (band['lng'] as num?)?.toDouble(),
+        batteryPercent: band['battery'],
+        monitorStatus: band['status'],
+        updatedAt: seen,
+      );
+      _bands.add(_band);
+    }
+    bool alert(Map<String, dynamic>? s) =>
+        s != null && !['pending', 'watching'].contains(s['status']);
+    if (!alert(data) && !alert(band)) {
+      _incident = null;
+      _bandAlarm = false;
+      return;
+    }
+    if (_incident != null) {
+      final active = _bandAlarm ? band : data;
+      if (alert(active) && _incident == '$_bandAlarm:${active!['incident']}') {
+        return;
+      }
+      _incident = null;
+      return;
+    }
+    _bandAlarm = alert(band) && !alert(data);
+    final source = _bandAlarm ? band! : data;
+    final status = source['status'] as String;
+    _incident = '$_bandAlarm:${source['incident']}';
+    final deadline = DateTime.tryParse(source['deadline'] ?? '');
     _signals.add(
       DeadManSignal(
         sessionId: id,
@@ -198,13 +255,19 @@ class RemoteCloudService implements CloudService {
             ? DeadManSignalKind.batteryDied
             : DeadManSignalKind.needsConfirmation,
         at: now,
+        fromBand: _bandAlarm,
+        bandButton: source["button"],
         missedHeartbeats: max(3, missed),
-        lastHeartbeatAt: last,
+        lastHeartbeatAt: _bandAlarm ? _band.updatedAt : last,
         confirmRemaining: status == 'confirming'
             ? deadline!.difference(now)
             : Duration.zero,
-        batteryPercent: snapshot.batteryPercent,
-        lastLocation: snapshot.lastLocation,
+        batteryPercent: _bandAlarm
+            ? _band.batteryPercent ?? -1
+            : snapshot.batteryPercent,
+        lastLocation: _bandAlarm && _band.lat != null
+            ? GeoPoint(_band.lat!, _band.lng!)
+            : snapshot.lastLocation,
       ),
     );
   }
@@ -227,6 +290,9 @@ class RemoteCloudService implements CloudService {
     _timer?.cancel();
     _session = null;
     _token = null;
+    _bandAlarm = false;
+    _band = const WearableStatus(connection: BandConnection.disconnected);
+    if (!_bands.isClosed) _bands.add(_band);
     _latest = null;
   }
 
@@ -234,6 +300,7 @@ class RemoteCloudService implements CloudService {
   Future<void> dispose() async {
     _clear();
     client.close();
+    await _bands.close();
     await _updates.close();
     await _signals.close();
     await _connectivity.close();

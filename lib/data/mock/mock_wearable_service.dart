@@ -2,13 +2,13 @@ import 'dart:async';
 
 import '../../domain/models/wearable_event.dart';
 import '../../domain/models/wearable_status.dart';
-import '../../domain/services/wearable_service.dart';
+import '../../domain/services/band_link.dart';
 
 /// Simulated band used for the demo and scenario runner.
 ///
 /// The Demo Control Panel and Scenario Runner drive it through the `simulate*`
 /// methods. Features only ever see [WearableEvent]s and [WearableStatus].
-class MockWearableService implements WearableService {
+class MockWearableService implements InteractiveBand {
   MockWearableService({
     int initialBatteryPercent = 82,
     this.batteryLowThreshold = 10,
@@ -102,7 +102,7 @@ class MockWearableService implements WearableService {
     simulateBatteryUpdate(value);
   }
 
-  /// Simulates the band losing its Bluetooth link (or running out of battery).
+  /// Simulates the band losing its network link (or running out of battery).
   void simulateDisconnect() {
     _markDisconnected();
   }

@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
 
+from band import ingest, pair
 from worker import advance, emit, TIERS, SPEED
 
 
@@ -45,6 +46,7 @@ async def health():
 
 
 class PhoneEvent(BaseModel):
+    source: Literal['phone','band'] = 'phone'
     event_id: UUID
     type: Literal['start', 'heartbeat', 'confirm', 'help', 'resolve', 'end']
     battery: int | None = Field(None, ge=0, le=100)
@@ -67,7 +69,13 @@ async def snapshot(db, sid, key):
     """, sid, key)
     if not row:
         raise HTTPException(404)
-    return dict(row, speed=SPEED)
+    band = await db.fetchrow("""
+        SELECT band_id,signal,last_heartbeat,lat,lng,battery,battery_low,status,
+            incident,deadline,(SELECT kind FROM timeline t WHERE t.session_id=b.id
+            AND t.incident=b.incident AND kind IN ('button_double','button_long') LIMIT 1) AS button
+        FROM sessions b WHERE parent_id=$1 AND ended_at IS NULL
+    """, sid)
+    return dict(row, speed=SPEED, band=dict(band) if band else None)
 
 
 @app.get('/sessions/{sid}')
@@ -106,10 +114,26 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
         now = await db.fetchval('SELECT clock_timestamp()')
         status = await advance(db, row, now)
         if kind == 'end':
+            await db.execute("UPDATE sessions SET ended_at=$2,status='ended' WHERE parent_id=$1",sid,now)
             await db.execute("""
                 UPDATE sessions SET ended_at=$2,status='ended' WHERE id=$1
             """, sid, now)
             return {'status': 'ended'}
+        if kind in ('help','confirm','resolve') and event.source=='band':
+            band = await db.fetchrow("SELECT * FROM sessions WHERE parent_id=$1 FOR UPDATE",sid)
+            if not band:
+                raise HTTPException(404)
+            current = await advance(db,band,now)
+            child = band['id']
+            if kind=='help' and current=='confirming':
+                await db.execute("UPDATE sessions SET status='tier1',escalated_at=$2 WHERE id=$1",child,now)
+                await emit(db,child,'tier1',TIERS[0][2])
+            elif ((kind=='confirm' and current=='confirming') or
+                  (kind=='resolve' and current.startswith('tier'))):
+                # Re-arm only after another physical band packet. Never invent a fix.
+                await db.execute("UPDATE sessions SET status='pending',deadline=NULL,escalated_at=NULL WHERE id=$1",child)
+                await emit(db,child,kind,'walker')
+            return await snapshot(db,sid,key)
         if kind == 'help' and status == 'confirming':
             await db.execute("""
                 UPDATE sessions SET status='tier1',escalated_at=$2 WHERE id=$1
@@ -150,17 +174,29 @@ class BandEvent(BaseModel):
 @app.post('/band-events')
 async def band_event(event: BandEvent, x_api_key: str = Header(),
                      idempotency_key: UUID = Header()):
-    keys = dict(pair.split('=', 1) for pair in os.getenv('BAND_KEYS', '').split(',') if pair)
-    expected = keys.get(event.band_id, '')
-    if len(expected) < 32 or not secrets.compare_digest(expected.encode(), x_api_key.encode()):
-        raise HTTPException(401)
-    await app.state.pool.execute("""
-        INSERT INTO band_events(band_id,event_id,payload) VALUES($1,$2,$3)
-        ON CONFLICT DO NOTHING
-    """, event.band_id, idempotency_key, event.model_dump_json())
-    return {'accepted': True}
+    async with app.state.pool.acquire() as db, db.transaction():
+        return await ingest(db,event,idempotency_key,x_api_key)
 
 
+class PairRequest(BaseModel):
+    band_id: str = Field(min_length=1,max_length=80)
+    code: str = Field(min_length=1,max_length=64)
+
+
+@app.post('/sessions/{sid}/pair')
+async def pair_device(sid:UUID, request:PairRequest,authorization:str=Header()):
+    async with app.state.pool.acquire() as db, db.transaction():
+        if not await db.fetchval("""
+            SELECT true FROM sessions WHERE id=$1 AND token_hash=$2 AND ended_at IS NULL FOR UPDATE
+        """,sid,digest(authorization)):
+            raise HTTPException(404)
+        await pair(db,sid,request.band_id,request.code)
+        return {'paired':True}
+
+
+@app.get('/band-simulator')
+async def simulator():
+    return FileResponse('band_simulator.html',headers={'Cache-Control':'no-store'})
 
 
 @app.post('/sessions/{sid}/invite')
@@ -182,12 +218,15 @@ async def guardian_page():
 async def guardian_status(authorization: str = Header()):
     row = await app.state.pool.fetchrow("""
         SELECT s.status,s.battery,s.last_heartbeat,i.share_location,
+          b.status AS band_status,b.battery AS band_battery,b.last_heartbeat AS band_seen,
+          CASE WHEN i.share_location THEN b.lat END AS band_lat,
+          CASE WHEN i.share_location THEN b.lng END AS band_lng,
           CASE WHEN i.share_location THEN s.lat END AS lat,
           CASE WHEN i.share_location THEN s.lng END AS lng,
           i.chat_id IS NOT NULL AS subscribed,
-          (SELECT coalesce(json_agg(json_build_object('kind',kind,'at',at)
-            ORDER BY at,kind),'[]')::text FROM timeline WHERE session_id=s.id) AS events
-        FROM sessions s JOIN invites i ON s.id=i.session_id
+          (SELECT coalesce(json_agg(json_build_object('kind',kind,'at',at,'source',CASE WHEN session_id=s.id THEN 'phone' ELSE 'band' END)
+            ORDER BY at,kind),'[]')::text FROM timeline WHERE session_id IN (s.id,b.id)) AS events
+        FROM sessions s JOIN invites i ON s.id=i.session_id LEFT JOIN sessions b ON b.parent_id=s.id
         WHERE i.digest=$1 AND s.ended_at IS NULL
     """, digest(authorization))
     if not row:

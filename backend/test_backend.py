@@ -161,3 +161,39 @@ def test_speed_and_telegram(client,monkeypatch):
     assert silence(client,6)=='battery_died'
     client.portal.call(process)
     assert 'Low battery' in sent[-1][1]
+
+
+def test_band_journey(client,monkeypatch):
+    from band import pairing_code
+    key=secrets.token_hex(32)
+    monkeypatch.setenv('BAND_KEYS','unit='+key)
+    c=client
+    c.send_event('heartbeat',battery=80)
+    data={'band_id':'unit','code':'bad'}
+    assert c.post(c.url+'/pair',json=data).status_code==403
+    data['code']=pairing_code('unit')
+    assert c.post(c.url+'/pair',json=data).is_success
+    token=c.post(c.url+'/invite?share_location=false').json()['token']
+    def packet(kind):
+        return c.post('/band-events',json=dict(band_id='unit',type=kind,lat=17,lng=78,
+             battery=60,signal=-70,ts='2000-01-01T00:00:00Z'),
+             headers={'X-API-Key':key,'Idempotency-Key':str(uuid4())}).json()
+    assert packet('heartbeat')['paired']
+    c.sql("UPDATE sessions SET last_heartbeat=now()-interval '31 seconds' WHERE parent_id IS NOT NULL")
+    c.tick()
+    status=c.send_event('heartbeat').json()
+    assert status['status']=='watching'
+    assert status['band']['status']=='confirming'
+    assert status['band']['signal']==-70
+    c.sql("UPDATE sessions SET deadline=now()-interval '31 seconds' WHERE parent_id IS NOT NULL")
+    c.tick()
+    assert c.get(c.url).json()['band']['status']=='tier3'
+    assert c.send_event('resolve',source='band').json()['band']['status']=='pending'
+    packet('button_double')
+    assert c.get(c.url).json()['band']['status']=='tier1'
+    guardian=c.get('/guardian/status',headers={'Authorization':'Bearer '+token}).json()
+    assert guardian['band_lat'] is None
+    assert guardian['band_status']=='tier1'
+    assert 'button_double' in [ev['kind'] for ev in guardian['events']]
+    c.send_event('end')
+    assert not packet('button_long')['paired']

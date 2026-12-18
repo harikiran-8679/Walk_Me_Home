@@ -250,4 +250,56 @@ void main() {
       expect(message, isNot(contains('Bearer')));
     },
   );
+
+  test(
+    'server band status, GNSS, press and acknowledgement use the paired device',
+    () async {
+      var paired = false;
+      final cloud = RemoteCloudService(
+        host,
+        MockClient((r) async {
+          final body = r.method == 'POST' ? jsonDecode(r.body) : {};
+          if (body['type'] == 'start') return snapshot('pending');
+          if (r.url.path.endsWith('/pair')) {
+            expect(body['band_id'], 'unit');
+            paired = true;
+            return http.Response('{"paired":true}', 200);
+          }
+          expect(paired, isTrue);
+          final resolved = body['type'] == 'resolve';
+          if (resolved) expect(body['source'], 'band');
+          final data = jsonDecode(snapshot('watching').body);
+          data['band'] = {
+            'band_id': 'unit',
+            'status': resolved ? 'pending' : 'tier1',
+            'signal': -66,
+            'battery': 75,
+            'lat': 17.2,
+            'lng': 78.2,
+            'button': 'button_double',
+            'incident': 1,
+            'last_heartbeat': data['server_time'],
+          };
+          return http.Response(jsonEncode(data), 200);
+        }),
+        battery: () async => 80,
+      );
+      addTearDown(cloud.dispose);
+      await cloud.startMonitoring(session);
+      final signal = cloud.deadManSignals.first;
+      await cloud.pairBand('unit', 'test');
+      expect((await signal).bandButton, 'button_double');
+      expect(cloud.currentStatus.signal, -66);
+      expect(cloud.currentStatus.isConnected, isTrue);
+      expect(cloud.currentStatus.lng, 78.2);
+      await cloud.recordHeartbeat(
+        const HeartbeatPing(
+          sessionId: 'journey',
+          batteryPercent: 90,
+          action: PhoneAction.resolve,
+        ),
+      );
+      expect(cloud.currentStatus.monitorStatus, 'pending');
+    },
+  );
 }

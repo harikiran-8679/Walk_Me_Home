@@ -57,3 +57,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
     next_attempt timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY(session_id, incident, kind, chat_id)
 );
+
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES sessions ON DELETE CASCADE;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS band_id text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS signal integer;
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_pair ON sessions(band_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS one_band_per_journey ON sessions(parent_id) WHERE ended_at IS NULL;

@@ -85,6 +85,8 @@ class DeadManSignal {
     required this.kind,
     required this.at,
     this.confirmRemaining,
+    this.bandButton,
+    this.fromBand = false,
     required this.missedHeartbeats,
     required this.lastHeartbeatAt,
     required this.batteryPercent,
@@ -95,6 +97,8 @@ class DeadManSignal {
   final DeadManSignalKind kind;
   final DateTime at;
   final Duration? confirmRemaining;
+  final String? bandButton;
+  final bool fromBand;
   final int missedHeartbeats;
   final DateTime? lastHeartbeatAt;
   final int batteryPercent;

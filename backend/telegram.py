@@ -31,7 +31,7 @@ async def deliver(db, send):
     await db.execute("""
         INSERT INTO deliveries(session_id, incident, kind, chat_id)
         SELECT t.session_id,t.incident,t.kind,i.chat_id FROM timeline t
-        JOIN invites i ON i.session_id=t.session_id JOIN sessions s ON s.id=t.session_id
+        JOIN sessions s ON s.id=t.session_id JOIN invites i ON i.session_id=coalesce(s.parent_id,s.id)
         WHERE t.kind=ANY($1::text[]) AND i.chat_id IS NOT NULL AND s.ended_at IS NULL
           AND t.incident=s.incident AND s.status IN ('battery_died','tier1','tier2','tier3')
         ON CONFLICT DO NOTHING
@@ -52,7 +52,9 @@ async def deliver(db, send):
              AND status IN ('battery_died','tier1','tier2','tier3'))
         """, sid, incident):
             continue
-        if await send(chat, f"Walk Me Home • {str(sid)[:8]}\n{MESSAGES[kind]}\nSMS and 112 are simulated."):
+        parent = await db.fetchval("SELECT parent_id FROM sessions WHERE id=$1",sid)
+        source = "Band" if parent else "Phone"
+        if await send(chat, f"Walk Me Home • {str(parent or sid)[:8]} • {source}\n{MESSAGES[kind]}\nSMS and 112 are simulated."):
             await db.execute("""
                 UPDATE deliveries SET sent_at=now()
                 WHERE session_id=$1 AND incident=$2 AND kind=$3 AND chat_id=$4

@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walk Me Home · GSM band simulator</title>
+<style>
+body{font:16px/1.5 system-ui;background:#edf7f5;color:#12334a;margin:auto;max-width:36rem;padding:1rem}
+main{border-radius:1rem;background:white;padding:1.2rem}label{display:grid;grid-template-columns:1fr 2fr;align-items:center;padding:.4rem}
+input,button{min-width:0;font:inherit;padding:.55rem;border:1px solid #a7c7c0;border-radius:.6rem}
+button{background:#006859;color:white;margin:.4rem 0;cursor:pointer}.alert{background:#9c321c}output{display:block;font-weight:bold}
+</style>
+<h1>GSM band simulator</h1><main>
+<p>Use a test band. Buttons trigger server alerts and can send Telegram messages. SMS and 112 are simulated.</p>
+<label>Band ID<input id="band" value="band01"></label>
+<label>API key<input type="password" id="key" autocomplete="off"></label>
+<button id="pair">Show pairing code</button><output id="code"></output>
+<label>Latitude<input type="number" id="lat" value="17.385" step="any"></label>
+<label>Longitude<input type="number" id="lng" value="78.4867" step="any"></label>
+<label>Battery %<input type="number" id="battery" value="80" min="0" max="100"></label>
+<label>Signal dBm<input type="number" id="signal" value="-67"></label>
+<button id="toggle">Start heartbeats</button>
+<button data-kind="battery_low">Flag low battery</button>
+<button class="alert" data-kind="button_double">Double press</button>
+<button class="alert" data-kind="button_long">Long press</button>
+<output id="log" aria-live="polite"></output>
+<p>Keep this page visible during simulation. Stop heartbeats to test band silence.</p></main>
+<script>
+const el=id=>document.getElementById(id),log=text=>el('log').textContent=text;
+let timer;
+el('pair').onclick=async()=>{
+ if(!el('key').value)return log('Enter the matching test band API key.');
+ const enc=new TextEncoder(), k=await crypto.subtle.importKey('raw',enc.encode(el('key').value),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const sig=await crypto.subtle.sign('HMAC',k,enc.encode('walk-me-home:pair'));
+ el('code').textContent=Array.from(new Uint8Array(sig).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
+};
+el('key').oninput=()=>el('code').textContent='';
+async function send(type){
+ if(type==='battery_low')el('battery').value=8;
+ const data={band_id:el('band').value,type,ts:new Date().toISOString()};
+ for(const field of ['lat','lng','battery','signal'])data[field]=el(field).valueAsNumber;
+ try{
+ const r=await fetch('/band-events',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-API-Key':el('key').value,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(data)});
+ if(!r.ok)return log('Request failed · HTTP '+r.status);
+ log(type+' · '+((await r.json()).paired?'paired':'unpaired')+' · '+new Date().toLocaleTimeString());
+ }catch{log('Backend unreachable')}
+}
+document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>send(b.dataset.kind));
+el('toggle').onclick=async()=>{
+ if(timer){clearInterval(timer);timer=null;el('toggle').textContent='Start heartbeats';return log('Heartbeats stopped')}
+ try{
+ el('toggle').disabled=true;
+ const r=await fetch('/health');if(!r.ok)throw Error();
+ const interval=10000/(await r.json()).speed;
+ send('heartbeat');timer=setInterval(()=>send('heartbeat'),interval);
+ el('toggle').textContent='Stop heartbeats';
+ }catch{log('Monitor offline')}finally{el('toggle').disabled=false}
+};
+</script></html>

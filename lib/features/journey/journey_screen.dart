@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../guardians/guardian_controller.dart';
+import '../band/band_card.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -220,9 +221,10 @@ class JourneyScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (state.bandLinkLost) ...[
+                  if (state.live) const BandCard(active: true),
+                  if (!state.live && state.bandLinkLost) ...[
                     const _NoticeCard(
-                      icon: Icons.bluetooth_disabled_rounded,
+                      icon: Icons.signal_cellular_off_rounded,
                       color: AppColors.orangeSoft,
                       iconColor: AppColors.orange,
                       textColor: AppColors.orangeText,
@@ -501,22 +503,25 @@ class _StatusCard extends ConsumerWidget {
             value: lastCheckIn,
           ),
           _StatusRow(
-            icon: Icons.bluetooth_connected_rounded,
+            icon: Icons.cell_tower_rounded,
             label: 'Band',
             value: state.bandConnected ? 'Connected' : 'Not connected',
             valueColor: state.bandConnected
                 ? AppColors.green
                 : AppColors.alertRed,
           ),
-          _StatusRow(
-            icon: Icons.battery_full_rounded,
-            label: 'Band battery',
-            value: '${state.batteryPercent}%',
-          ),
+          if (!state.live)
+            _StatusRow(
+              icon: Icons.battery_full_rounded,
+              label: 'Band battery',
+              value: '${state.batteryPercent}%',
+            ),
           _StatusRow(
             icon: Icons.timer_outlined,
             label: 'Timings',
-            value: config.speedLabel,
+            value: state.live
+                ? "Server ${ref.watch(cloudServiceProvider).speed}×"
+                : config.speedLabel,
           ),
         ],
       ),

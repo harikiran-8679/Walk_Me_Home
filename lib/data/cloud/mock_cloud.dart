@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../domain/models/heartbeat.dart';
+import '../../domain/models/wearable_status.dart';
 import '../../domain/services/cloud_service.dart';
 import 'heartbeat_monitor.dart';
 
@@ -30,6 +31,13 @@ class MockCloud implements CloudService {
 
   @override
   Future<bool> healthy() async => true;
+  @override
+  Future<void> pairBand(String id, String code) => throw const CloudFailure();
+  @override
+  WearableStatus get currentStatus =>
+      const WearableStatus(connection: BandConnection.disconnected);
+  @override
+  Stream<WearableStatus> get status => const Stream.empty();
   @override
   int get speed => 1;
   @override

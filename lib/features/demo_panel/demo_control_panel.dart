@@ -32,7 +32,7 @@ class DemoControlPanel extends ConsumerWidget {
     final bandAsync = ref.watch(bandStatusProvider);
     final bandStatus = bandAsync is AsyncData<WearableStatus>
         ? bandAsync.value
-        : ref.read(wearableServiceProvider).currentStatus;
+        : ref.read(bandLinkProvider).currentStatus;
     final actions = ref.read(demoActionsProvider);
     ref.watch(emergencyControllerProvider.select((state) => state.dispatches));
     final queued = actions.queuedAlerts;

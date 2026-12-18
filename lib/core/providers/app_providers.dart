@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 import '../../data/location/nominatim_search.dart';
 import '../../domain/services/place_search.dart';
 
-import '../../data/ble/ble_wearable_service.dart';
 import '../../data/cloud/mock_cloud.dart';
 import '../../data/cloud/remote_cloud_service.dart';
 import '../../data/local/key_value_store.dart';
@@ -25,8 +24,7 @@ import '../../domain/services/cloud_service.dart';
 import '../../domain/services/location_service.dart';
 import '../../domain/services/motion_service.dart';
 import '../../domain/services/volunteer_directory.dart';
-import '../../domain/services/wearable_service.dart';
-import '../config/app_config.dart';
+import '../../domain/services/band_link.dart';
 import '../constants/safety_config.dart';
 
 /// Local storage used by repositories. Overridden in `main()` with
@@ -104,7 +102,7 @@ final safetyConfigProvider = Provider<SafetyConfig>((ref) {
 });
 
 /// Concrete simulated band. Demo Panel and Scenario Runner use this driver.
-/// Features must read [wearableServiceProvider], never this provider.
+/// Features must read [bandLinkProvider], never this provider.
 final mockWearableServiceProvider = Provider<MockWearableService>((ref) {
   final service = MockWearableService();
   ref.onDispose(() {
@@ -113,24 +111,16 @@ final mockWearableServiceProvider = Provider<MockWearableService>((ref) {
   return service;
 });
 
-/// The one band entry point for features.
-///
-/// [AppConfig.useMockWearable] chooses between the demo band and the real BLE
-/// stub. No feature needs to change when hardware arrives.
-final wearableServiceProvider = Provider<WearableService>((ref) {
-  if (AppConfig.useMockWearable) {
+final bandLinkProvider = Provider<BandLink>((ref) {
+  if (ref.watch(appModeProvider) == AppMode.demo) {
     return ref.watch(mockWearableServiceProvider);
   }
-  final service = BleWearableService();
-  ref.onDispose(() {
-    unawaited(service.dispose());
-  });
-  return service;
+  return ref.watch(cloudServiceProvider);
 });
 
 /// Live band connection and battery state.
 final bandStatusProvider = StreamProvider<WearableStatus>((ref) {
-  return ref.watch(wearableServiceProvider).status;
+  return ref.watch(bandLinkProvider).status;
 });
 
 final backendUrlProvider = NotifierProvider<BackendUrl, String>(BackendUrl.new);

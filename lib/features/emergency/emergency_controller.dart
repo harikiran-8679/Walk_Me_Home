@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_providers.dart';
 import '../../domain/models/alert.dart';
 import '../../domain/services/cloud_service.dart';
+import '../../domain/services/band_link.dart';
 import '../../domain/models/event_log.dart';
 import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
@@ -161,7 +162,7 @@ class EmergencyController extends Notifier<EmergencyState> {
 
   @override
   EmergencyState build() {
-    final wearable = ref.watch(wearableServiceProvider);
+    final wearable = ref.watch(bandLinkProvider);
     final cloud = ref.watch(cloudServiceProvider);
     final motion = ref.watch(motionServiceProvider);
 
@@ -169,7 +170,9 @@ class EmergencyController extends Notifier<EmergencyState> {
     unawaited(_cloudSub?.cancel());
     unawaited(_motionSub?.cancel());
 
-    _wearableSub = wearable.events.listen(_onWearableEvent);
+    _wearableSub = wearable is InteractiveBand
+        ? wearable.events.listen(_onWearableEvent)
+        : null;
     _cloudSub = cloud.deadManSignals.listen(_onDeadManSignal);
     _motionSub = motion.gForce.listen(
       _onGForce,
@@ -237,7 +240,9 @@ class EmergencyController extends Notifier<EmergencyState> {
   FutureOr<PinOutcome> standDownWithPin(String pin) {
     if (state.phase != EmergencyPhase.active) return PinOutcome.ignored;
     if (pin != AppConstants.normalPin) return PinOutcome.wrongPin;
-    if (state.kind == AlertKind.deadManSwitch &&
+    if ((state.kind == AlertKind.deadManSwitch ||
+            state.trigger == AlertTrigger.bandDoublePress ||
+            state.trigger == AlertTrigger.bandLongPress) &&
         ref.read(appModeProvider) == AppMode.live) {
       final incident = state.incidentId;
       return _remoteAction(PhoneAction.resolve).then((ok) {
@@ -260,7 +265,7 @@ class EmergencyController extends Notifier<EmergencyState> {
     final signal = _pendingSignal;
     final config = ref.read(safetyConfigProvider);
 
-    final status = ref.read(wearableServiceProvider).currentStatus;
+    final status = ref.read(bandLinkProvider).currentStatus;
     final battery = status.batteryPercent ?? 100;
     final point = _currentLocation();
     if (signal != null) {
@@ -411,6 +416,22 @@ class EmergencyController extends Notifier<EmergencyState> {
     _alertId = alertId;
     final location = signal.lastLocation ?? _currentLocation();
 
+    if (signal.bandButton != null) {
+      _pendingSignal = signal;
+      state = EmergencyState(
+        location: location,
+        startedAt: now,
+        lastIncident: state.lastIncident,
+      );
+      _activate(
+        kind: AlertKind.sos,
+        trigger: signal.bandButton == 'button_long'
+            ? AlertTrigger.bandLongPress
+            : AlertTrigger.bandDoublePress,
+        silent: false,
+      );
+      return;
+    }
     if (signal.kind == DeadManSignalKind.batteryDied) {
       _pendingSignal = null;
       _alertStartedAt = now;
@@ -460,7 +481,7 @@ class EmergencyController extends Notifier<EmergencyState> {
       log: [
         _entry(
           EventLogType.cloud,
-          'Cloud monitor: ${signal.missedHeartbeats} heartbeats missed. Asking '
+          "Cloud monitor: ${signal.missedHeartbeats} ${signal.fromBand ? 'band' : 'phone'} heartbeats missed. Asking "
           '"Are you OK?" for ${config.confirmWindow.inSeconds} s.',
         ),
       ],
@@ -822,11 +843,17 @@ class EmergencyController extends Notifier<EmergencyState> {
   }
 
   void _applyBandLed(LedPattern pattern) {
-    unawaited(_ignoreErrors(ref.read(wearableServiceProvider).setLed(pattern)));
+    final band = ref.read(bandLinkProvider);
+    if (band is InteractiveBand) {
+      unawaited(_ignoreErrors(band.setLed(pattern)));
+    }
   }
 
   void _confirmHaptic() {
-    unawaited(_ignoreErrors(ref.read(wearableServiceProvider).confirmHaptic()));
+    final band = ref.read(bandLinkProvider);
+    if (band is InteractiveBand) {
+      unawaited(_ignoreErrors(band.confirmHaptic()));
+    }
   }
 
   Future<void> _ignoreErrors(Future<void> future) async {

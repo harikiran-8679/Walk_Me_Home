@@ -103,10 +103,7 @@ void main() {
     await panelTap(tester, 'Real 1x');
     expect(container.read(demoSpeedProvider), DemoSpeed.real);
     await panelTap(tester, 'Battery low (5%)');
-    expect(
-      container.read(wearableServiceProvider).currentStatus.batteryPercent,
-      5,
-    );
+    expect(container.read(bandLinkProvider).currentStatus.batteryPercent, 5);
     await panelTap(tester, 'Battery 82%');
     await tester.tap(find.byTooltip('Close demo panel'));
     await tester.pumpAndSettle();

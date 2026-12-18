@@ -8,12 +8,20 @@ class WearableStatus {
     this.batteryPercent,
     this.updatedAt,
     this.isMock = false,
+    this.bandId,
+    this.signal,
+    this.lat,
+    this.lng,
+    this.monitorStatus,
   });
 
   final BandConnection connection;
   final int? batteryPercent;
   final DateTime? updatedAt;
   final bool isMock;
+  final String? bandId, monitorStatus;
+  final int? signal;
+  final double? lat, lng;
 
   bool get isConnected => connection == BandConnection.connected;
   bool get isConnecting => connection == BandConnection.connecting;

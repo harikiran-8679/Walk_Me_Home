@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_router.dart';
-import '../../core/config/app_config.dart';
+import '../band/band_card.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/safety_config.dart';
 import '../../core/providers/app_providers.dart';
@@ -37,7 +37,7 @@ class HomeScreen extends ConsumerWidget {
     final bandAsync = ref.watch(bandStatusProvider);
     final bandStatus = bandAsync is AsyncData<WearableStatus>
         ? bandAsync.value
-        : ref.watch(wearableServiceProvider).currentStatus;
+        : ref.watch(bandLinkProvider).currentStatus;
 
     final demo = ref.watch(appModeProvider) == AppMode.demo;
     return Scaffold(
@@ -83,7 +83,10 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   _JourneyCard(state: journeyState),
                   const SizedBox(height: 12),
-                  _BandCard(status: bandStatus, config: config),
+                  if (demo)
+                    _BandCard(status: bandStatus, config: config)
+                  else
+                    BandCard(active: journeyState.isActive),
                   const SizedBox(height: 12),
                   _GuardiansCard(guardians: guardians),
                   const SizedBox(height: 12),
@@ -130,8 +133,8 @@ class _BandCard extends StatelessWidget {
                 ),
                 child: Icon(
                   connected
-                      ? Icons.bluetooth_connected_rounded
-                      : Icons.bluetooth_disabled_rounded,
+                      ? Icons.cell_tower_rounded
+                      : Icons.signal_cellular_off_rounded,
                   color: connected ? AppColors.green : AppColors.alertRed,
                   size: 22,
                 ),
@@ -143,7 +146,7 @@ class _BandCard extends StatelessWidget {
                   children: [
                     Text('Safety band', style: textTheme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(AppConfig.bandModeLabel, style: textTheme.bodySmall),
+                    Text('Demo (simulated)', style: textTheme.bodySmall),
                   ],
                 ),
               ),

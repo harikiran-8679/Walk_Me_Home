@@ -140,7 +140,7 @@ class JourneyController extends Notifier<JourneyState> {
   JourneyState build() {
     // An ended demo walk must never become a live journey's last position.
     ref.watch(appModeProvider);
-    final wearable = ref.watch(wearableServiceProvider);
+    final wearable = ref.watch(bandLinkProvider);
     final status = wearable.currentStatus;
 
     unawaited(_bandStatusSub?.cancel());
@@ -213,7 +213,7 @@ class JourneyController extends Notifier<JourneyState> {
       target: _route.last,
       startedAt: now,
     );
-    final bandStatus = ref.read(wearableServiceProvider).currentStatus;
+    final bandStatus = ref.read(bandLinkProvider).currentStatus;
     final bandBattery = bandStatus.batteryPercent ?? 100;
     _stopTimers();
     try {
@@ -424,7 +424,7 @@ class JourneyController extends Notifier<JourneyState> {
     if (state.phoneSilent) return;
 
     final battery =
-        ref.read(wearableServiceProvider).currentStatus.batteryPercent ??
+        ref.read(bandLinkProvider).currentStatus.batteryPercent ??
         state.batteryPercent;
     final point =
         state.position ?? ref.read(locationServiceProvider).currentPosition;

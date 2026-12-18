@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/providers/app_providers.dart';
 import '../emergency/emergency_controller.dart';
 import '../journey/journey_controller.dart';
@@ -19,7 +18,7 @@ class DemoActions {
 
   final Ref _ref;
 
-  bool get isDemoBand => AppConfig.useMockWearable;
+  bool get isDemoBand => _ref.read(appModeProvider) == AppMode.demo;
 
   bool doublePressBand() {
     return _ref.read(mockWearableServiceProvider).simulateDoublePress();
@@ -46,7 +45,7 @@ class DemoActions {
   }
 
   Future<void> reconnectBand() {
-    return _ref.read(wearableServiceProvider).connect();
+    return _ref.read(mockWearableServiceProvider).connect();
   }
 
   void simulateShake() {

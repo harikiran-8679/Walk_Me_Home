@@ -245,6 +245,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
+    container.read(appModeProvider.notifier).select(AppMode.demo);
     final controller = container.read(emergencyControllerProvider.notifier);
     controller.triggerInAppSos();
     expect(controller.cancelWithPin('9999'), PinOutcome.wrongPin);
@@ -268,10 +269,7 @@ void main() {
     expect(silent.silent, isTrue);
     expect(silent.isSilentActive, isTrue);
     expect(silent.shouldForceScreen, isFalse);
-    expect(
-      container.read(wearableServiceProvider).currentStatus.isConnected,
-      isTrue,
-    );
+    expect(container.read(bandLinkProvider).currentStatus.isConnected, isTrue);
     expect(
       container.read(mockWearableServiceProvider).lastLedPattern,
       LedPattern.silent,
@@ -305,6 +303,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
+    container.read(appModeProvider.notifier).select(AppMode.demo);
     final controller = container.read(emergencyControllerProvider.notifier);
     final mockBand = container.read(mockWearableServiceProvider);
 

@@ -11,7 +11,7 @@ h1,h2,p{margin:.35rem 0}small,a{color:#006859}li{margin:.6rem 0}
 <header><small>WALK ME HOME / GUARDIAN</small><h1>Journey check-in</h1>
 <p id="warning" role="status">Connecting…</p></header>
 <main hidden id="details"><strong id="status"></strong><p id="power"></p><p id="seen"></p>
-<a id="map" rel="noreferrer" target="_blank"></a><p id="subscription"></p>
+<a id="map" rel="noreferrer" target="_blank"></a><p id="band"></p><a id="gps" target="_blank" rel="noreferrer"></a><p id="subscription"></p>
 <h2>Alert timeline</h2><ol id="events"></ol></main>
 <p>SMS, 112 and nearby response are simulated. Keep this private link confidential.</p>
 <script>
@@ -31,8 +31,11 @@ async function poll(){
  const m=el('map');m.removeAttribute('href');
  m.textContent=d.share_location?'Waiting for GPS':'Location sharing off';
  if(d.lat!=null){m.href='https://www.openstreetmap.org/?mlat='+d.lat+'&mlon='+d.lng+'#map=17/'+d.lat+'/'+d.lng;m.textContent='Open map · '+d.lat.toFixed(5)+', '+d.lng.toFixed(5)}
+ el('band').textContent=d.band_status?'Band · '+d.band_status+' · '+(d.band_battery??'—')+'% · '+when(d.band_seen):'';
+ const gps=el('gps');gps.removeAttribute('href');gps.textContent='';
+ if(d.band_lat!=null){gps.href='https://www.openstreetmap.org/?mlat='+d.band_lat+'&mlon='+d.band_lng+'#map=17/'+d.band_lat+'/'+d.band_lng;gps.textContent='Open band GNSS location'}
  el('subscription').textContent=d.subscribed?'Telegram joined':'Telegram not joined';
- el('events').replaceChildren(...d.events.map(e=>{const li=document.createElement('li');li.textContent=when(e.at)+' · '+e.kind.replaceAll('_',' ');return li}));
+ el('events').replaceChildren(...d.events.map(e=>{const li=document.createElement('li');li.textContent=when(e.at)+' · '+e.source+' · '+e.kind.replaceAll('_',' ');return li}));
  }catch{el('warning').textContent='Offline. Last known data may be stale. Retrying…'}
  setTimeout(poll,3000)
 }

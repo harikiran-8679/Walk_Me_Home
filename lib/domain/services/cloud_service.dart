@@ -1,11 +1,13 @@
 import '../models/heartbeat.dart';
+import 'band_link.dart';
 
 class CloudFailure implements Exception {
   const CloudFailure();
 }
 
 /// The backend boundary. Heartbeat monitoring belongs to this side, not the phone.
-abstract class CloudService {
+abstract class CloudService implements BandLink {
+  Future<void> pairBand(String id, String code);
   Future<bool> healthy();
   int get speed;
   Future<String> guardianInvite(bool shareLocation);
