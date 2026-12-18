@@ -12,6 +12,7 @@ import '../../domain/models/heartbeat.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
 import '../../domain/services/location_service.dart';
+import '../../domain/services/cloud_service.dart';
 import '../demo_panel/demo_metrics.dart';
 
 /// Active journey state shown by the journey screen and the home card.
@@ -145,7 +146,15 @@ class JourneyController extends Notifier<JourneyState> {
     unawaited(_bandStatusSub?.cancel());
     _bandStatusSub = wearable.status.listen(_onBandStatus);
 
+    final connectivity = ref.watch(cloudServiceProvider).connectivity.listen((
+      ok,
+    ) {
+      if (state.isActive) {
+        ref.read(backendOfflineProvider.notifier).setOffline(!ok);
+      }
+    });
     ref.onDispose(() {
+      unawaited(connectivity.cancel());
       _stopTimers();
       unawaited(_positionsSub?.cancel());
       unawaited(_bandStatusSub?.cancel());
@@ -207,6 +216,25 @@ class JourneyController extends Notifier<JourneyState> {
     final bandStatus = ref.read(wearableServiceProvider).currentStatus;
     final bandBattery = bandStatus.batteryPercent ?? 100;
     _stopTimers();
+    try {
+      await cloud.startMonitoring(
+        MonitoringSession(
+          id: journey.id,
+          startedAt: now,
+          batteryPercent: bandBattery,
+          heartbeatInterval: config.heartbeatInterval,
+          missedHeartbeatThreshold: config.missedHeartbeatThreshold,
+          batteryLowPercent: config.batteryLowPercent,
+        ),
+      );
+    } on CloudFailure {
+      await location.stopTracking();
+      if (ref.mounted) {
+        ref.read(backendOfflineProvider.notifier).setOffline(true);
+      }
+      rethrow;
+    }
+    if (!ref.mounted || cloud != ref.read(cloudServiceProvider)) return false;
     state = JourneyState(
       live: target != null,
       journey: journey,
@@ -231,17 +259,6 @@ class JourneyController extends Notifier<JourneyState> {
     _positionsSub = location.positions.listen(
       _onPosition,
       onError: _locationError,
-    );
-
-    await cloud.startMonitoring(
-      MonitoringSession(
-        id: journey.id,
-        startedAt: now,
-        batteryPercent: bandBattery,
-        heartbeatInterval: config.heartbeatInterval,
-        missedHeartbeatThreshold: config.missedHeartbeatThreshold,
-        batteryLowPercent: config.batteryLowPercent,
-      ),
     );
 
     _heartbeatTimer = Timer.periodic(
@@ -369,14 +386,19 @@ class JourneyController extends Notifier<JourneyState> {
     final journey = state.journey;
     if (journey == null || !journey.isActive) return;
 
+    try {
+      await ref
+          .read(cloudServiceProvider)
+          .stopMonitoring(sessionId: journey.id, reason: reason);
+    } on CloudFailure {
+      ref.read(backendOfflineProvider.notifier).setOffline(true);
+      return;
+    }
     _stopTimers();
     await _positionsSub?.cancel();
     _positionsSub = null;
 
     await ref.read(locationServiceProvider).stopTracking();
-    await ref
-        .read(cloudServiceProvider)
-        .stopMonitoring(sessionId: journey.id, reason: reason);
 
     final endedAt = DateTime.now();
     state = state.copyWith(
@@ -407,17 +429,24 @@ class JourneyController extends Notifier<JourneyState> {
     final point =
         state.position ?? ref.read(locationServiceProvider).currentPosition;
 
-    await ref
-        .read(cloudServiceProvider)
-        .recordHeartbeat(
-          HeartbeatPing(
-            sessionId: journey.id,
-            batteryPercent: battery,
-            batteryLow: battery <= config.batteryLowPercent,
-            location: point,
-          ),
-        );
-
+    try {
+      await ref
+          .read(cloudServiceProvider)
+          .recordHeartbeat(
+            HeartbeatPing(
+              sessionId: journey.id,
+              batteryPercent: battery,
+              batteryLow: battery <= config.batteryLowPercent,
+              location: point,
+            ),
+          );
+    } on CloudFailure {
+      if (ref.mounted) {
+        ref.read(backendOfflineProvider.notifier).setOffline(true);
+      }
+      return;
+    }
+    if (!ref.mounted) return;
     final current = state.journey;
     if (current != null && current.id == journey.id && current.isActive) {
       state = state.copyWith(heartbeatsSent: state.heartbeatsSent + 1);

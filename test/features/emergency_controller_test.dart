@@ -356,6 +356,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    container.read(appModeProvider.notifier).select(AppMode.demo);
 
     container.read(emergencyControllerProvider);
     final cloud = container.read(cloudServiceProvider) as MockCloud;
@@ -415,6 +416,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      container.read(appModeProvider.notifier).select(AppMode.demo);
 
       final controller = container.read(emergencyControllerProvider.notifier);
       final cloud = container.read(cloudServiceProvider) as MockCloud;

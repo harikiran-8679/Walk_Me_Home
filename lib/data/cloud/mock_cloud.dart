@@ -28,6 +28,11 @@ class MockCloud implements CloudService {
   String? _activeSessionId;
   HeartbeatSnapshot? _latestHeartbeat;
 
+  @override
+  Future<bool> healthy() async => true;
+  @override
+  Stream<bool> get connectivity => const Stream.empty();
+
   HeartbeatMonitor get monitor => _monitor;
 
   @override

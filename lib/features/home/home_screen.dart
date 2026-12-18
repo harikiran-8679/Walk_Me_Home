@@ -22,6 +22,7 @@ import '../emergency/sos_hold_button.dart';
 import '../guardians/guardian_controller.dart';
 import '../journey/journey_controller.dart';
 import '../mode_switch.dart';
+import 'backend_status.dart';
 
 /// Home: band state, active journey, guardian circle, and a short explainer.
 class HomeScreen extends ConsumerWidget {
@@ -57,6 +58,7 @@ class HomeScreen extends ConsumerWidget {
                   const _DemoHeader(),
                   const SizedBox(height: 10),
                   const ModeSwitch(),
+                  BackendStatus(key: ValueKey(demo)),
                   const SizedBox(height: 18),
                   Text(
                     'Stay safe on every walk.',
@@ -64,7 +66,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    demo ? 'Tap the logo five times for demo controls.' : 'Live GPS only. The band, monitoring and alerts are simulated.',
+                    demo ? 'Tap the logo five times for demo controls.' : 'Live GPS and server monitoring. Band and alert delivery are simulated.',
                     style: textTheme.bodyMedium?.copyWith(
                       color: AppColors.navyMuted,
                     ),

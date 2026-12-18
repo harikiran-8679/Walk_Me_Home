@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_providers.dart';
 import '../../domain/models/alert.dart';
+import '../../domain/services/cloud_service.dart';
 import '../../domain/models/event_log.dart';
 import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
@@ -233,9 +234,20 @@ class EmergencyController extends Notifier<EmergencyState> {
 
   /// Stop an active alert with the normal PIN. The duress PIN is not accepted
   /// here; it is only for the cancel prompt.
-  PinOutcome standDownWithPin(String pin) {
+  FutureOr<PinOutcome> standDownWithPin(String pin) {
     if (state.phase != EmergencyPhase.active) return PinOutcome.ignored;
     if (pin != AppConstants.normalPin) return PinOutcome.wrongPin;
+    if (state.kind == AlertKind.deadManSwitch &&
+        ref.read(appModeProvider) == AppMode.live) {
+      final incident = state.incidentId;
+      return _remoteAction(PhoneAction.resolve).then((ok) {
+        if (!ok || !ref.mounted || state.incidentId != incident) {
+          return PinOutcome.ignored;
+        }
+        _resolve();
+        return PinOutcome.standDown;
+      });
+    }
     _resolve();
     return PinOutcome.standDown;
   }
@@ -248,29 +260,35 @@ class EmergencyController extends Notifier<EmergencyState> {
     final signal = _pendingSignal;
     final config = ref.read(safetyConfigProvider);
 
+    final status = ref.read(wearableServiceProvider).currentStatus;
+    final battery = status.batteryPercent ?? 100;
+    final point = _currentLocation();
+    if (signal != null) {
+      try {
+        await ref
+            .read(cloudServiceProvider)
+            .recordHeartbeat(
+              HeartbeatPing(
+                sessionId: signal.sessionId,
+                action: PhoneAction.confirm,
+                batteryPercent: battery,
+                batteryLow: battery <= config.batteryLowPercent,
+                location: point,
+              ),
+            );
+      } on CloudFailure {
+        return;
+      }
+      if (!ref.mounted) return;
+      ref.read(demoMetricsProvider.notifier).recordHeartbeatSent();
+    }
+    if (state.phase != EmergencyPhase.confirming) return;
     _ticker?.cancel();
     _ticker = null;
     _deadline = null;
     _pendingSignal = null;
     _runToken++;
 
-    final status = ref.read(wearableServiceProvider).currentStatus;
-    final battery = status.batteryPercent ?? 100;
-    final point = _currentLocation();
-    if (signal != null) {
-      await ref
-          .read(cloudServiceProvider)
-          .recordHeartbeat(
-            HeartbeatPing(
-              sessionId: signal.sessionId,
-              batteryPercent: battery,
-              batteryLow: battery <= config.batteryLowPercent,
-              location: point,
-            ),
-          );
-      ref.read(demoMetricsProvider.notifier).recordHeartbeatSent();
-    }
-    if (state.phase != EmergencyPhase.confirming) return;
     state = EmergencyState(
       phase: EmergencyPhase.idle,
       lastIncident: state.lastIncident,
@@ -278,9 +296,34 @@ class EmergencyController extends Notifier<EmergencyState> {
     _applyBandLed(LedPattern.idle);
   }
 
+  Future<bool> _remoteAction(PhoneAction action) async {
+    if (ref.read(appModeProvider) != AppMode.live) return false;
+    final journey = ref.read(journeyControllerProvider);
+    if (!journey.isActive || journey.phoneSilent) return false;
+    try {
+      await ref
+          .read(cloudServiceProvider)
+          .recordHeartbeat(
+            HeartbeatPing(
+              sessionId: journey.journey!.id,
+              batteryPercent: journey.batteryPercent,
+              location: journey.position,
+              action: action,
+            ),
+          );
+      return true;
+    } on CloudFailure {
+      if (ref.mounted) {
+        ref.read(backendOfflineProvider.notifier).setOffline(true);
+      }
+      return false;
+    }
+  }
+
   /// Answer the dead-man prompt by asking for help straight away.
   void sendHelpNow() {
     if (state.phase != EmergencyPhase.confirming) return;
+    unawaited(_remoteAction(PhoneAction.help));
     _activate(
       kind: AlertKind.deadManSwitch,
       trigger: AlertTrigger.deadManSwitch,
@@ -405,7 +448,7 @@ class EmergencyController extends Notifier<EmergencyState> {
 
     _pendingSignal = signal;
     ref.read(demoMetricsProvider.notifier).recordDeadManPrompt();
-    _deadline = now.add(config.confirmWindow);
+    _deadline = now.add(signal.confirmRemaining ?? config.confirmWindow);
     state = EmergencyState(
       phase: EmergencyPhase.confirming,
       kind: AlertKind.deadManSwitch,

@@ -19,15 +19,19 @@ class MonitoringSession {
   final int batteryLowPercent;
 }
 
+enum PhoneAction { heartbeat, confirm, help, resolve }
+
 /// One heartbeat sent by the phone to the cloud monitor.
 class HeartbeatPing {
   const HeartbeatPing({
     required this.sessionId,
     required this.batteryPercent,
+    this.action = PhoneAction.heartbeat,
     this.batteryLow = false,
     this.location,
   });
 
+  final PhoneAction action;
   final String sessionId;
   final int batteryPercent;
 
@@ -80,6 +84,7 @@ class DeadManSignal {
     required this.sessionId,
     required this.kind,
     required this.at,
+    this.confirmRemaining,
     required this.missedHeartbeats,
     required this.lastHeartbeatAt,
     required this.batteryPercent,
@@ -89,6 +94,7 @@ class DeadManSignal {
   final String sessionId;
   final DeadManSignalKind kind;
   final DateTime at;
+  final Duration? confirmRemaining;
   final int missedHeartbeats;
   final DateTime? lastHeartbeatAt;
   final int batteryPercent;

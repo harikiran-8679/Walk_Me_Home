@@ -23,7 +23,12 @@ class JourneyScreen extends ConsumerWidget {
 
   Future<void> _checkIn(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final before = ref.read(journeyControllerProvider).heartbeatsSent;
     await ref.read(journeyControllerProvider.notifier).checkIn();
+    if (!context.mounted ||
+        before == ref.read(journeyControllerProvider).heartbeatsSent) {
+      return;
+    }
     if (!context.mounted) return;
     messenger.showSnackBar(
       const SnackBar(
@@ -37,6 +42,18 @@ class JourneyScreen extends ConsumerWidget {
   Future<void> _arrive(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     await ref.read(journeyControllerProvider.notifier).arriveSafely();
+    if (!context.mounted || ref.read(journeyControllerProvider).isActive) {
+      if (context.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not confirm stop. The server may still escalate. Retry ending the journey.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (!context.mounted) return;
     messenger.showSnackBar(
       const SnackBar(
@@ -70,6 +87,18 @@ class JourneyScreen extends ConsumerWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     await ref.read(journeyControllerProvider.notifier).endJourney();
+    if (!context.mounted || ref.read(journeyControllerProvider).isActive) {
+      if (context.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not confirm stop. The server may still escalate. Retry ending the journey.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (!context.mounted) return;
     messenger.showSnackBar(
       const SnackBar(content: Text('Journey ended. The monitor stopped.')),
@@ -98,7 +127,8 @@ class JourneyScreen extends ConsumerWidget {
     final arriveBy = formatClock(
       DateTime.now().add(state.remaining ?? Duration.zero),
     );
-    final bandBatteryLow = state.batteryPercent <= config.batteryLowPercent;
+    final bandBatteryLow =
+        !state.live && state.batteryPercent <= config.batteryLowPercent;
 
     return Scaffold(
       appBar: AppBar(
@@ -118,6 +148,13 @@ class JourneyScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 children: [
                   const SilentAlertCard(),
+                  if (state.live && ref.watch(backendOfflineProvider))
+                    const AppCard(
+                      color: AppColors.orangeSoft,
+                      child: Text(
+                        'Backend unreachable. Monitoring is unconfirmed. The server may still escalate. Retrying…',
+                      ),
+                    ),
                   AppCard(
                     padding: EdgeInsets.zero,
                     child: SizedBox(
@@ -384,14 +421,15 @@ class _NoticeCard extends StatelessWidget {
   }
 }
 
-class _StatusCard extends StatelessWidget {
+class _StatusCard extends ConsumerWidget {
   const _StatusCard({required this.state, required this.config});
 
   final JourneyState state;
   final SafetyConfig config;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offline = state.live && ref.watch(backendOfflineProvider);
     final textTheme = Theme.of(context).textTheme;
     final lastCheckIn = state.checkIns.isEmpty
         ? 'None yet'
@@ -406,9 +444,13 @@ class _StatusCard extends StatelessWidget {
           const SizedBox(height: 12),
           _StatusRow(
             icon: Icons.cloud_done_outlined,
-            label: 'Monitor (simulated)',
-            value: state.monitoring ? 'Running' : 'Stopped',
-            valueColor: state.monitoring
+            label: state.live ? 'Server monitor' : 'Monitor (simulated)',
+            value: offline
+                ? 'Unconfirmed'
+                : state.monitoring
+                ? 'Running'
+                : 'Stopped',
+            valueColor: state.monitoring && !offline
                 ? AppColors.green
                 : AppColors.navyMuted,
           ),

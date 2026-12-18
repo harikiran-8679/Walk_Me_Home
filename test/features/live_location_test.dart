@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:walk_me_home/app.dart';
+import 'package:walk_me_home/data/cloud/mock_cloud.dart';
 import 'package:walk_me_home/data/local/key_value_store.dart';
 import 'package:walk_me_home/features/journey/journey_map.dart';
 import 'package:walk_me_home/core/providers/app_providers.dart';
@@ -74,7 +75,14 @@ void main() {
     gps = _Gps();
     source = GeolocatorLocationService(platform: gps);
     container = ProviderContainer(
-      overrides: [liveLocationProvider.overrideWithValue(source)],
+      overrides: [
+        cloudServiceProvider.overrideWith((ref) {
+          final cloud = MockCloud();
+          ref.onDispose(cloud.dispose);
+          return cloud;
+        }),
+        liveLocationProvider.overrideWithValue(source),
+      ],
     );
   });
   tearDown(() async {
@@ -263,6 +271,11 @@ void main() {
       ProviderScope(
         overrides: [
           keyValueStoreProvider.overrideWithValue(store),
+          cloudServiceProvider.overrideWith((ref) {
+            final cloud = MockCloud();
+            ref.onDispose(cloud.dispose);
+            return cloud;
+          }),
           liveLocationProvider.overrideWithValue(source),
         ],
         child: const WalkMeHomeApp(),

@@ -69,10 +69,17 @@ class EmergencyScreen extends ConsumerWidget {
           'here.',
     );
     if (pin == null || !context.mounted) return;
-    final outcome = ref
+    final outcome = await ref
         .read(emergencyControllerProvider.notifier)
         .standDownWithPin(pin);
     if (!context.mounted) return;
+    if (outcome == PinOutcome.ignored) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Stand-down not confirmed by the server. Retry.'),
+        ),
+      );
+    }
     if (outcome == PinOutcome.wrongPin) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Incorrect PIN. The alert stays active.')),
@@ -82,6 +89,17 @@ class EmergencyScreen extends ConsumerWidget {
 
   Future<void> _confirmSafe(BuildContext context, WidgetRef ref) async {
     await ref.read(emergencyControllerProvider.notifier).confirmSafe();
+    if (!context.mounted) return;
+    if (ref.read(emergencyControllerProvider).phase != EmergencyPhase.idle) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Safety confirmation not accepted. Check your connection and retry.',
+          ),
+        ),
+      );
+      return;
+    }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

@@ -8,6 +8,7 @@ import '../../domain/services/place_search.dart';
 
 import '../../data/ble/ble_wearable_service.dart';
 import '../../data/cloud/mock_cloud.dart';
+import '../../data/cloud/remote_cloud_service.dart';
 import '../../data/local/key_value_store.dart';
 import '../../data/location/geolocator_location_service.dart';
 import '../../domain/models/geo_point.dart';
@@ -132,9 +133,24 @@ final bandStatusProvider = StreamProvider<WearableStatus>((ref) {
   return ref.watch(wearableServiceProvider).status;
 });
 
-/// Local stand-in for the backend, including the server-side heartbeat monitor.
+final backendOfflineProvider = NotifierProvider<OfflineFlag, bool>(
+  OfflineFlag.new,
+);
+
+class OfflineFlag extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setOffline(bool value) => state = value;
+}
+
+/// Live never registers a journey on the simulated monitor.
 final cloudServiceProvider = Provider<CloudService>((ref) {
-  final service = MockCloud();
+  final CloudService service = ref.watch(appModeProvider) == AppMode.demo
+      ? MockCloud()
+      : RemoteCloudService(
+          const String.fromEnvironment('BACKEND_URL'),
+          http.Client(),
+        );
   ref.onDispose(() {
     unawaited(service.dispose());
   });

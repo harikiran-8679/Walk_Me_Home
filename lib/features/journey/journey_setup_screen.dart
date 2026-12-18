@@ -12,6 +12,7 @@ import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/geo_point.dart';
 import '../../domain/services/location_service.dart';
+import '../../domain/services/cloud_service.dart';
 import '../../domain/services/place_search.dart';
 import 'journey_controller.dart';
 import 'journey_map.dart';
@@ -82,6 +83,10 @@ class _JourneySetupScreenState extends ConsumerState<JourneySetupScreen> {
           () => _error = 'Could not start the journey. Check your destination.',
         );
       }
+    } on CloudFailure {
+      if (!mounted) return;
+      ref.read(appModeProvider.notifier).select(AppMode.demo);
+      context.go(AppRoutes.home);
     } on LocationFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
     } finally {
@@ -228,7 +233,8 @@ class _JourneySetupScreenState extends ConsumerState<JourneySetupScreen> {
                       ],
                       const SizedBox(height: 12),
                       Text(
-                        'Keep the app open. Heartbeats every ${config.heartbeatInterval.inSeconds} s. Monitoring and alerts are simulated.',
+                        'Keep the app open. Heartbeats every ${config.heartbeatInterval.inSeconds} s. '
+                        "${live ? 'Location and phone battery go to the server. Alerts are simulated.' : 'Monitoring and alerts are simulated.'}",
                         style: theme.bodySmall,
                       ),
                       const SizedBox(height: 12),

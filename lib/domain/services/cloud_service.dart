@@ -1,7 +1,14 @@
 import '../models/heartbeat.dart';
 
+class CloudFailure implements Exception {
+  const CloudFailure();
+}
+
 /// The backend boundary. Heartbeat monitoring belongs to this side, not the phone.
 abstract class CloudService {
+  Future<bool> healthy();
+  Stream<bool> get connectivity;
+
   /// Live view of what the server-side monitor sees.
   Stream<HeartbeatSnapshot> get heartbeatUpdates;
 

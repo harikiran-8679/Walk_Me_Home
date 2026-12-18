@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../domain/models/alert.dart';
+import '../../domain/models/heartbeat.dart';
 
 /// Immutable measurements and the runner's observed outcome for one run.
 typedef ScenarioResult = ({
@@ -111,19 +114,23 @@ class MetricsCollector extends Notifier<DemoMetrics> {
 
   @override
   DemoMetrics build() {
-    final cloud = ref.read(cloudServiceProvider);
-    var previous = cloud.latestHeartbeat;
-    final subscription = cloud.heartbeatUpdates.listen((snapshot) {
-      // Misses are consecutive counts. Count only new misses, even after rearming.
-      final baseline = previous?.sessionId == snapshot.sessionId
-          ? previous!.missedCount
-          : 0;
-      previous = snapshot;
-      if (_code != null && snapshot.missedCount > baseline) {
-        _missed += snapshot.missedCount - baseline;
-      }
-    });
-    ref.onDispose(subscription.cancel);
+    // A mode switch replaces the service. Keep previous scenario results.
+    StreamSubscription<HeartbeatSnapshot>? subscription;
+    ref.listen(cloudServiceProvider, (_, cloud) {
+      unawaited(subscription?.cancel());
+      var previous = cloud.latestHeartbeat;
+      subscription = cloud.heartbeatUpdates.listen((snapshot) {
+        // Misses are consecutive counts. Count only new misses, even after rearming.
+        final baseline = previous?.sessionId == snapshot.sessionId
+            ? previous!.missedCount
+            : 0;
+        previous = snapshot;
+        if (_code != null && snapshot.missedCount > baseline) {
+          _missed += snapshot.missedCount - baseline;
+        }
+      });
+    }, fireImmediately: true);
+    ref.onDispose(() => unawaited(subscription?.cancel()));
     return const DemoMetrics();
   }
 

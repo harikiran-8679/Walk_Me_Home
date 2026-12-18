@@ -25,7 +25,7 @@ class SilentAlertCard extends ConsumerWidget {
           'stop it.',
     );
     if (pin == null || !context.mounted) return;
-    final outcome = ref
+    final outcome = await ref
         .read(emergencyControllerProvider.notifier)
         .standDownWithPin(pin);
     if (!context.mounted) return;
