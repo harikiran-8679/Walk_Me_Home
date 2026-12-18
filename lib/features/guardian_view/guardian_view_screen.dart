@@ -48,7 +48,9 @@ class GuardianViewScreen extends ConsumerWidget {
     final silent = live ? emergency.silent : (last?.silent ?? false);
     final startedAt = live ? emergency.startedAt : last?.startedAt;
     final endedAt = live ? emergency.endedAt : last?.endedAt;
-    final location = live ? emergency.location : last?.location;
+    final location = live
+        ? (journey.isActive ? journey.position : null) ?? emergency.location
+        : last?.location;
     final tiers = live
         ? emergency.tiersActivated
         : (last?.tiersActivated ?? const <EscalationTier>[]);
@@ -97,6 +99,7 @@ class GuardianViewScreen extends ConsumerWidget {
                     _LocationCard(
                       guardians: guardians,
                       location: location,
+                      liveGps: journey.live,
                       route: journey.route,
                       live: emergency.phase == EmergencyPhase.active,
                     ),
@@ -366,12 +369,14 @@ class _LocationCard extends StatelessWidget {
   const _LocationCard({
     required this.guardians,
     required this.location,
+    required this.liveGps,
     required this.route,
     required this.live,
   });
 
   final List<Guardian> guardians;
   final GeoPoint? location;
+  final bool liveGps;
   final List<GeoPoint> route;
   final bool live;
 
@@ -439,7 +444,11 @@ class _LocationCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 child: SizedBox(
                   height: 190,
-                  child: JourneyMap(route: route, position: location),
+                  child: JourneyMap(
+                    route: route,
+                    position: location,
+                    live: liveGps,
+                  ),
                 ),
               ),
               const SizedBox(height: 10),

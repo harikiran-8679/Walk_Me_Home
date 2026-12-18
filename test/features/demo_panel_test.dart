@@ -32,7 +32,12 @@ Future<ProviderContainer> launch(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
-  return ProviderScope.containerOf(tester.element(find.byType(WalkMeHomeApp)));
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(WalkMeHomeApp)),
+  );
+  container.read(appModeProvider.notifier).select(AppMode.demo);
+  await tester.pumpAndSettle();
+  return container;
 }
 
 Future<void> openPanel(WidgetTester tester) async {
@@ -107,7 +112,7 @@ void main() {
     await tester.pumpAndSettle();
     await container
         .read(journeyControllerProvider.notifier)
-        .startJourney(destination: 'Home', expectedMinutes: 15);
+        .startJourney(destination: 'Home');
     await tester.pumpAndSettle();
     await openPanel(tester);
     await panelTap(tester, 'Phone off');
@@ -130,7 +135,7 @@ void main() {
       final container = await launch(tester);
       await container
           .read(journeyControllerProvider.notifier)
-          .startJourney(destination: 'Home', expectedMinutes: 15);
+          .startJourney(destination: 'Home');
       await openPanel(tester);
       await panelTap(tester, 'Phone off');
       await tester.pump(const Duration(seconds: 7));

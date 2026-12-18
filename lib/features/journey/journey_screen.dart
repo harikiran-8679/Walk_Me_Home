@@ -6,6 +6,7 @@ import '../../app_router.dart';
 import '../../core/constants/safety_config.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/geo_math.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
@@ -90,11 +91,10 @@ class JourneyScreen extends ConsumerWidget {
     }
 
     final textTheme = Theme.of(context).textTheme;
-    final expectedSeconds = journey.expectedMinutes * 60;
-    final remainingSeconds = (state.remaining ?? Duration.zero).inSeconds;
-    final progress = expectedSeconds <= 0
+    final progress = state.initialMeters == 0
         ? 1.0
-        : (1 - remainingSeconds / expectedSeconds).clamp(0.0, 1.0);
+        : (1 - state.metersLeft / state.initialMeters).clamp(0.0, 1.0);
+    final stale = state.locationError != null;
     final arriveBy = formatClock(
       DateTime.now().add(state.remaining ?? Duration.zero),
     );
@@ -107,7 +107,7 @@ class JourneyScreen extends ConsumerWidget {
           tooltip: 'Back to home',
           onPressed: () => context.go(AppRoutes.home),
         ),
-        title: const Text('Journey'),
+        title: Text(state.live ? 'Live journey' : 'Demo (simulated)'),
       ),
       body: SafeArea(
         top: false,
@@ -123,12 +123,30 @@ class JourneyScreen extends ConsumerWidget {
                     child: SizedBox(
                       height: 220,
                       child: JourneyMap(
+                        live: state.live,
                         route: state.route,
                         position: state.position,
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (state.locationError case final error?) ...[
+                    _NoticeCard(
+                      icon: Icons.location_off_outlined,
+                      color: AppColors.orangeSoft,
+                      iconColor: AppColors.orange,
+                      textColor: AppColors.orangeText,
+                      title: 'Last known location',
+                      detail: error.message,
+                      action: OutlinedButton(
+                        onPressed: () => ref
+                            .read(journeyControllerProvider.notifier)
+                            .retryLocation(),
+                        child: const Text('Retry GPS'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (state.bandLinkLost) ...[
                     const _NoticeCard(
                       icon: Icons.bluetooth_disabled_rounded,
@@ -194,8 +212,8 @@ class JourneyScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Started ${formatClock(journey.startedAt)} · Expected '
-                          '${journey.expectedMinutes} min',
+                          '${formatDistance(state.metersLeft)} ${state.live ? "direct" : "on route"} · 1.4 m/s'
+                          '${state.accuracy == null ? "" : " · GPS ±${state.accuracy!.round()} m"}',
                           style: textTheme.bodySmall,
                         ),
                         const SizedBox(height: 14),
@@ -204,13 +222,15 @@ class JourneyScreen extends ConsumerWidget {
                             Expanded(
                               child: _Metric(
                                 label: 'ETA',
-                                value: formatRemaining(state.remaining),
+                                value: stale
+                                    ? '—'
+                                    : formatRemaining(state.remaining),
                               ),
                             ),
                             Expanded(
                               child: _Metric(
                                 label: 'Arrive by',
-                                value: arriveBy,
+                                value: stale ? '—' : arriveBy,
                               ),
                             ),
                             Expanded(
@@ -232,7 +252,7 @@ class JourneyScreen extends ConsumerWidget {
                         if (state.atDestination) ...[
                           const SizedBox(height: 12),
                           Text(
-                            'You have reached the end of the demo route. Tap '
+                            'Within 30 m of your destination. Tap '
                             '"I\'ve arrived safely" when you are home.',
                             style: textTheme.bodySmall?.copyWith(
                               color: AppColors.tealDark,
@@ -386,7 +406,7 @@ class _StatusCard extends StatelessWidget {
           const SizedBox(height: 12),
           _StatusRow(
             icon: Icons.cloud_done_outlined,
-            label: 'Cloud monitor',
+            label: 'Monitor (simulated)',
             value: state.monitoring ? 'Running' : 'Stopped',
             valueColor: state.monitoring
                 ? AppColors.green

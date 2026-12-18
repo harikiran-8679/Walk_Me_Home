@@ -47,3 +47,21 @@ String compassLabel(double bearingDegrees) {
 
 double _radians(double degrees) => degrees * math.pi / 180;
 double _degrees(double radians) => radians * 180 / math.pi;
+
+const walkingMetersPerSecond = 1.4;
+const arrivalRadiusMeters = 30.0;
+
+Duration walkingTime(double meters) =>
+    Duration(seconds: (meters / walkingMetersPerSecond).ceil());
+
+String formatDistance(double meters) => meters < 1000
+    ? '${meters.round()} m'
+    : '${(meters / 1000).toStringAsFixed(2)} km';
+
+double pathLength(List<GeoPoint> points) {
+  var total = 0.0;
+  for (var i = 1; i < points.length; i++) {
+    total += distanceMeters(points[i - 1], points[i]);
+  }
+  return total;
+}

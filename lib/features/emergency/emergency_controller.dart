@@ -744,13 +744,13 @@ class EmergencyController extends Notifier<EmergencyState> {
 
   GeoPoint? _currentLocation() {
     final journey = ref.read(journeyControllerProvider);
-    final position = journey.position;
-    if (position != null) return position;
+    if (journey.isActive) return journey.position;
     return ref.read(locationServiceProvider).currentPosition;
   }
 
   String? _journeyDestination() {
-    return ref.read(journeyControllerProvider).journey?.destination;
+    final journey = ref.read(journeyControllerProvider);
+    return journey.isActive ? journey.journey?.destination : null;
   }
 
   Incident _buildIncident({

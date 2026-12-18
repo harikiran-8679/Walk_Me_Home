@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../../data/location/nominatim_search.dart';
+import '../../domain/services/place_search.dart';
 
 import '../../data/ble/ble_wearable_service.dart';
 import '../../data/cloud/mock_cloud.dart';
 import '../../data/local/key_value_store.dart';
+import '../../data/location/geolocator_location_service.dart';
+import '../../domain/models/geo_point.dart';
 import '../../data/mock/mock_alert_gateway.dart';
 import '../../data/mock/mock_location_service.dart';
 import '../../data/mock/mock_volunteer_directory.dart';
@@ -86,6 +92,7 @@ class DemoSpeedController extends Notifier<DemoSpeed> {
 
 /// Active safety timings, chosen from [demoSpeedProvider].
 final safetyConfigProvider = Provider<SafetyConfig>((ref) {
+  if (ref.watch(appModeProvider) == AppMode.live) return SafetyConfig.real;
   return SafetyConfig.forSpeed(ref.watch(demoSpeedProvider));
 });
 
@@ -137,9 +144,38 @@ final alertGatewayProvider = Provider<AlertGateway>((ref) {
   return service;
 });
 
-/// Simulated GPS source for journey mode.
+enum AppMode { live, demo }
+
+final appModeProvider = NotifierProvider<AppModeController, AppMode>(
+  AppModeController.new,
+);
+
+class AppModeController extends Notifier<AppMode> {
+  GeoPoint? _origin;
+  GeoPoint? get origin => _origin;
+
+  @override
+  AppMode build() => AppMode.live;
+
+  void select(AppMode mode, {GeoPoint? origin}) {
+    _origin = mode == AppMode.demo ? origin : null;
+    state = mode;
+  }
+}
+
+final liveLocationProvider = Provider<LocationService>((ref) {
+  final service = GeolocatorLocationService();
+  ref.onDispose(() => unawaited(service.dispose()));
+  return service;
+});
+
 final locationServiceProvider = Provider<LocationService>((ref) {
-  final service = MockLocationService();
+  if (ref.watch(appModeProvider) == AppMode.live) {
+    return ref.watch(liveLocationProvider);
+  }
+  final service = MockLocationService(
+    origin: ref.read(appModeProvider.notifier).origin,
+  );
   ref.onDispose(() {
     unawaited(service.dispose());
   });
@@ -163,4 +199,10 @@ final demoMotionServiceProvider = Provider<DemoMotionService>((ref) {
 /// Phone motion for the shake trigger. Tests override this with a fake stream.
 final motionServiceProvider = Provider<MotionService>((ref) {
   return ref.watch(demoMotionServiceProvider);
+});
+
+final placeSearchProvider = Provider<PlaceSearch>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return NominatimSearch(client);
 });

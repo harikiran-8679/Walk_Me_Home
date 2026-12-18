@@ -31,13 +31,11 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      container.read(appModeProvider.notifier).select(AppMode.demo);
       final controller = container.read(journeyControllerProvider.notifier);
       final cloud = container.read(cloudServiceProvider) as MockCloud;
 
-      final started = await controller.startJourney(
-        destination: 'Charminar',
-        expectedMinutes: 15,
-      );
+      final started = await controller.startJourney(destination: 'Charminar');
       expect(started, isTrue);
       expect(container.read(journeyControllerProvider).isActive, isTrue);
       expect(container.read(journeyControllerProvider).monitoring, isTrue);

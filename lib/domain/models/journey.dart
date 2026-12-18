@@ -1,3 +1,5 @@
+import 'geo_point.dart';
+
 /// Lifecycle of a journey.
 enum JourneyStatus { active, completed, endedByUser, emergency }
 
@@ -6,7 +8,7 @@ class Journey {
   const Journey({
     required this.id,
     required this.destination,
-    required this.expectedMinutes,
+    required this.target,
     required this.startedAt,
     this.status = JourneyStatus.active,
     this.endedAt,
@@ -15,7 +17,7 @@ class Journey {
 
   final String id;
   final String destination;
-  final int expectedMinutes;
+  final GeoPoint target;
   final DateTime startedAt;
   final JourneyStatus status;
   final DateTime? endedAt;
@@ -23,13 +25,10 @@ class Journey {
 
   bool get isActive => status == JourneyStatus.active;
 
-  DateTime get expectedArrivalAt =>
-      startedAt.add(Duration(minutes: expectedMinutes));
-
   Journey copyWith({
     String? id,
     String? destination,
-    int? expectedMinutes,
+    GeoPoint? target,
     DateTime? startedAt,
     JourneyStatus? status,
     DateTime? endedAt,
@@ -38,7 +37,7 @@ class Journey {
     return Journey(
       id: id ?? this.id,
       destination: destination ?? this.destination,
-      expectedMinutes: expectedMinutes ?? this.expectedMinutes,
+      target: target ?? this.target,
       startedAt: startedAt ?? this.startedAt,
       status: status ?? this.status,
       endedAt: endedAt ?? this.endedAt,

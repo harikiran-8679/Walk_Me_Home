@@ -11,6 +11,7 @@ import '../../domain/models/geo_point.dart';
 import '../../domain/models/heartbeat.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
+import '../../domain/services/location_service.dart';
 import '../demo_panel/demo_metrics.dart';
 
 /// Active journey state shown by the journey screen and the home card.
@@ -19,7 +20,11 @@ class JourneyState {
     this.journey,
     this.position,
     this.route = const [],
-    this.routeIndex = 0,
+    this.metersLeft = 0,
+    this.initialMeters = 0,
+    this.accuracy,
+    this.locationError,
+    this.live = false,
     this.remaining,
     this.atDestination = false,
     this.checkInDue = false,
@@ -40,7 +45,11 @@ class JourneyState {
 
   /// Planned route points for the map, from [LocationService].
   final List<GeoPoint> route;
-  final int routeIndex;
+  final double metersLeft;
+  final double initialMeters;
+  final double? accuracy;
+  final LocationFailure? locationError;
+  final bool live;
 
   /// Time left until arrival, based on how much of the route is left.
   final Duration? remaining;
@@ -66,7 +75,10 @@ class JourneyState {
     Journey? journey,
     GeoPoint? position,
     List<GeoPoint>? route,
-    int? routeIndex,
+    double? metersLeft,
+    double? accuracy,
+    LocationFailure? locationError,
+    bool clearLocationError = false,
     Duration? remaining,
     bool? atDestination,
     bool? checkInDue,
@@ -83,7 +95,13 @@ class JourneyState {
       journey: journey ?? this.journey,
       position: position ?? this.position,
       route: route ?? this.route,
-      routeIndex: routeIndex ?? this.routeIndex,
+      metersLeft: metersLeft ?? this.metersLeft,
+      initialMeters: initialMeters,
+      accuracy: accuracy ?? this.accuracy,
+      locationError: clearLocationError
+          ? null
+          : locationError ?? this.locationError,
+      live: live,
       remaining: remaining ?? this.remaining,
       atDestination: atDestination ?? this.atDestination,
       checkInDue: checkInDue ?? this.checkInDue,
@@ -115,10 +133,12 @@ class JourneyController extends Notifier<JourneyState> {
   SafetyConfig? _config;
   SafetyConfig? get monitorConfig => state.monitoring ? _config : null;
   List<GeoPoint> _route = const [];
-  double _totalMeters = 0;
+  bool _starting = false;
 
   @override
   JourneyState build() {
+    // An ended demo walk must never become a live journey's last position.
+    ref.watch(appModeProvider);
     final wearable = ref.watch(wearableServiceProvider);
     final status = wearable.currentStatus;
 
@@ -141,59 +161,77 @@ class JourneyController extends Notifier<JourneyState> {
   /// Start a journey, register the cloud monitor, and begin sending heartbeats.
   Future<bool> startJourney({
     required String destination,
-    required int expectedMinutes,
+    GeoPoint? target,
   }) async {
-    if (state.isActive) return false;
-    final trimmed = destination.trim();
-    if (trimmed.isEmpty || expectedMinutes <= 0) return false;
+    if (_starting || state.isActive || destination.trim().isEmpty) return false;
+    final live = ref.read(appModeProvider) == AppMode.live;
+    if (live &&
+        (target == null ||
+            !(target.lat.abs() <= 90 && target.lng.abs() <= 180))) {
+      return false;
+    }
+    _starting = true;
+    try {
+      return await _start(destination.trim(), live ? target : null);
+    } finally {
+      _starting = false;
+    }
+  }
 
+  Future<bool> _start(String trimmed, GeoPoint? target) async {
     final config = ref.read(safetyConfigProvider);
+    final location = ref.read(locationServiceProvider);
+    final cloud = ref.read(cloudServiceProvider);
+    await location.startTracking();
+    if (!ref.mounted || location != ref.read(locationServiceProvider)) {
+      await location.stopTracking();
+      return false;
+    }
+    final startPoint = location.currentPosition;
+    if (startPoint == null || (target == null && location.route.isEmpty)) {
+      await location.stopTracking();
+      throw LocationFailure.unavailable;
+    }
     _config = config;
-
+    _route = target == null ? location.route : [startPoint, target];
+    final meters = target == null
+        ? pathLength(_route)
+        : distanceMeters(startPoint, target);
     final now = DateTime.now();
     final journey = Journey(
       id: _uuid.v4(),
       destination: trimmed,
-      expectedMinutes: expectedMinutes,
+      target: _route.last,
       startedAt: now,
     );
-
-    final location = ref.read(locationServiceProvider);
-    final cloud = ref.read(cloudServiceProvider);
     final bandStatus = ref.read(wearableServiceProvider).currentStatus;
     final bandBattery = bandStatus.batteryPercent ?? 100;
-
     _stopTimers();
-    await _positionsSub?.cancel();
-    _route = List<GeoPoint>.of(location.route);
-    _totalMeters = _routeLength(_route);
-    _positionsSub = location.positions.listen(_onPosition);
-
-    final startPoint =
-        location.currentPosition ?? (_route.isNotEmpty ? _route.first : null);
-
     state = JourneyState(
+      live: target != null,
       journey: journey,
       position: startPoint,
       route: _route,
-      routeIndex: 0,
-      remaining: Duration(minutes: expectedMinutes),
-      heartbeatsSent: 0,
+      metersLeft: meters,
+      initialMeters: meters,
+      remaining: walkingTime(meters),
+      atDestination:
+          distanceMeters(startPoint, _route.last) <= arrivalRadiusMeters,
+      accuracy: location.accuracyMeters,
       bandConnected: bandStatus.isConnected,
       batteryPercent: bandBattery,
       bandLinkLost: !bandStatus.isConnected,
-      monitoring: false,
-      phoneSilent: false,
-      checkIns: const [],
       log: [
         _entry(
           EventLogType.journey,
-          'Journey started to $trimmed. Expected $expectedMinutes min.',
+          'Journey started to $trimmed. ${formatDistance(meters)} away.',
         ),
       ],
     );
-
-    await location.startTracking();
+    _positionsSub = location.positions.listen(
+      _onPosition,
+      onError: _locationError,
+    );
 
     await cloud.startMonitoring(
       MonitoringSession(
@@ -236,7 +274,7 @@ class JourneyController extends Notifier<JourneyState> {
   /// but the cloud monitor keeps running. Phone on resumes them.
   Future<bool> setPhoneSilent(bool silent) async {
     final journey = state.journey;
-    if (journey == null || !journey.isActive) return false;
+    if (journey == null || !journey.isActive || state.live) return false;
     if (silent == state.phoneSilent) return true;
 
     if (silent) {
@@ -259,14 +297,17 @@ class JourneyController extends Notifier<JourneyState> {
       // Detach before awaiting so a quick restart keeps its new subscription.
       final cancelling = _positionsSub?.cancel();
       _positionsSub = null;
-      await ref.read(locationServiceProvider).stopTracking();
+      await ref.read(locationServiceProvider).stopTracking(reset: false);
       await cancelling;
       return true;
     }
 
     final SafetyConfig config = _config ?? ref.read(safetyConfigProvider);
     final location = ref.read(locationServiceProvider);
-    _positionsSub = location.positions.listen(_onPosition);
+    _positionsSub = location.positions.listen(
+      _onPosition,
+      onError: _locationError,
+    );
     await location.startTracking();
     _heartbeatTimer = Timer.periodic(
       config.heartbeatInterval,
@@ -386,23 +427,39 @@ class JourneyController extends Notifier<JourneyState> {
 
   void _onPosition(GeoPoint point) {
     final journey = state.journey;
-    if (journey == null || !journey.isActive) return;
+    if (journey == null || !journey.isActive || state.phoneSilent) return;
 
-    final index = _nearestIndex(point);
-    final remainingMeters = _remainingMeters(index);
-    final fraction = _totalMeters <= 0
-        ? 1.0
-        : (remainingMeters / _totalMeters).clamp(0.0, 1.0);
-    final expectedSeconds = journey.expectedMinutes * 60;
-    final remaining = Duration(seconds: (expectedSeconds * fraction).round());
-    final atDestination = _route.isNotEmpty && index >= _route.length - 1;
-
+    final source = ref.read(locationServiceProvider);
+    final direct = distanceMeters(point, journey.target);
+    final meters = state.live ? direct : source.remainingRouteMeters ?? direct;
     state = state.copyWith(
       position: point,
-      routeIndex: index,
-      remaining: atDestination ? Duration.zero : remaining,
-      atDestination: atDestination,
+      metersLeft: meters,
+      accuracy: source.accuracyMeters,
+      remaining: walkingTime(meters),
+      atDestination: direct <= arrivalRadiusMeters,
+      clearLocationError: true,
     );
+  }
+
+  void _locationError(Object error) {
+    if (!ref.mounted || !state.isActive) return;
+    state = state.copyWith(
+      locationError: error is LocationFailure
+          ? error
+          : LocationFailure.unavailable,
+      atDestination: false,
+    );
+  }
+
+  Future<void> retryLocation() async {
+    if (!state.live || !state.isActive) return;
+    final source = ref.read(locationServiceProvider);
+    try {
+      await source.startTracking();
+    } on LocationFailure catch (failure) {
+      _locationError(failure);
+    }
   }
 
   void _onBandStatus(WearableStatus status) {
@@ -432,36 +489,5 @@ class JourneyController extends Notifier<JourneyState> {
       type: type,
       message: message,
     );
-  }
-
-  int _nearestIndex(GeoPoint point) {
-    if (_route.isEmpty) return 0;
-    var bestIndex = 0;
-    var bestDistance = double.infinity;
-    for (var i = 0; i < _route.length; i++) {
-      final distance = distanceMeters(point, _route[i]);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestIndex = i;
-      }
-    }
-    return bestIndex;
-  }
-
-  double _routeLength(List<GeoPoint> route) {
-    var total = 0.0;
-    for (var i = 0; i < route.length - 1; i++) {
-      total += distanceMeters(route[i], route[i + 1]);
-    }
-    return total;
-  }
-
-  double _remainingMeters(int fromIndex) {
-    if (_route.length < 2 || fromIndex >= _route.length - 1) return 0;
-    var total = 0.0;
-    for (var i = fromIndex; i < _route.length - 1; i++) {
-      total += distanceMeters(_route[i], _route[i + 1]);
-    }
-    return total;
   }
 }

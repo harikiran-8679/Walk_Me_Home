@@ -138,6 +138,12 @@ class ScenarioRunnerController extends Notifier<ScenarioState> {
 
   Future<void> start(DemoScenarioId id) async {
     if (_run != null) return;
+    if (ref.read(appModeProvider) != AppMode.demo) {
+      state = const ScenarioState(
+        narration: 'Select Demo (simulated) on Home first.',
+      );
+      return;
+    }
     final emergency = ref.read(emergencyControllerProvider);
     if (emergency.phase == EmergencyPhase.resolved) {
       ref.read(emergencyControllerProvider.notifier).acknowledge();
@@ -365,12 +371,7 @@ class _Run {
     }
     if (!journey.isActive) {
       _require(
-        await _guard(
-          phone.startJourney(
-            destination: AppConstants.demoDestination,
-            expectedMinutes: 15,
-          ),
-        ),
+        await _guard(phone.startJourney(destination: 'Simulated walk')),
         'Could not start a journey.',
       );
     } else {

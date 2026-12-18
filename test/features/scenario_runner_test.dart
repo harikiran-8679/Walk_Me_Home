@@ -37,31 +37,35 @@ class _MissingRetries extends MockAlertGateway {
 ProviderContainer _container({
   bool lostPress = false,
   bool missingRetries = false,
-}) => ProviderContainer(
-  overrides: [
-    keyValueStoreProvider.overrideWithValue(InMemoryStore()),
-    motionServiceProvider.overrideWithValue(_QuietMotion()),
-    safetyConfigProvider.overrideWithValue(
-      const SafetyConfig(
-        speed: DemoSpeed.fast5x,
-        heartbeatInterval: Duration(milliseconds: 60),
-        missedHeartbeatThreshold: 3,
-        confirmWindow: Duration(milliseconds: 150),
-        cancelWindow: Duration(milliseconds: 120),
-        tier2Delay: Duration(seconds: 2),
-        tier3Delay: Duration(seconds: 6),
-        batteryLowPercent: 10,
+}) {
+  final container = ProviderContainer(
+    overrides: [
+      keyValueStoreProvider.overrideWithValue(InMemoryStore()),
+      motionServiceProvider.overrideWithValue(_QuietMotion()),
+      safetyConfigProvider.overrideWithValue(
+        const SafetyConfig(
+          speed: DemoSpeed.fast5x,
+          heartbeatInterval: Duration(milliseconds: 60),
+          missedHeartbeatThreshold: 3,
+          confirmWindow: Duration(milliseconds: 150),
+          cancelWindow: Duration(milliseconds: 120),
+          tier2Delay: Duration(seconds: 2),
+          tier3Delay: Duration(seconds: 6),
+          batteryLowPercent: 10,
+        ),
       ),
-    ),
-    if (lostPress) demoActionsProvider.overrideWith(_LostPress.new),
-    if (missingRetries)
-      alertGatewayProvider.overrideWith((ref) {
-        final gateway = _MissingRetries();
-        ref.onDispose(gateway.dispose);
-        return gateway;
-      }),
-  ],
-);
+      if (lostPress) demoActionsProvider.overrideWith(_LostPress.new),
+      if (missingRetries)
+        alertGatewayProvider.overrideWith((ref) {
+          final gateway = _MissingRetries();
+          ref.onDispose(gateway.dispose);
+          return gateway;
+        }),
+    ],
+  );
+  container.read(appModeProvider.notifier).select(AppMode.demo);
+  return container;
+}
 
 void main() {
   for (final scenario in demoScenarios) {

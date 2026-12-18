@@ -1,89 +1,110 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import '../../core/utils/geo_math.dart';
 import '../../domain/models/geo_point.dart';
 import '../../domain/services/location_service.dart';
 
-/// Simulated GPS along a fixed 12-point route in Hyderabad: Koti to Charminar.
-///
-/// The route belongs to this mock, behind [LocationService]. Features read the
-/// route through the interface, never from a feature file or a demo constant.
+/// A short local walk. The origin is a single fix, never a live GPS stream.
 class MockLocationService implements LocationService {
-  MockLocationService({this.stepInterval = const Duration(seconds: 2)});
+  MockLocationService({
+    GeoPoint? origin,
+    this.stepInterval = const Duration(milliseconds: 250),
+  }) {
+    final start = origin ?? const GeoPoint(17.3850, 78.4867);
+    const bearings = [212, 225, 209, 234, 210, 200, 192, 175, 169, 165, 160];
+    final points = [start];
+    for (final bearing in bearings) {
+      points.add(offsetPoint(points.last, 42, bearing.toDouble()));
+    }
+    _route = List.unmodifiable(points);
+    _reset();
+  }
 
   final Duration stepInterval;
-
-  static const List<GeoPoint> _demoRoute = [
-    GeoPoint(17.3850, 78.4867), // Koti
-    GeoPoint(17.3838, 78.4846),
-    GeoPoint(17.3822, 78.4820),
-    GeoPoint(17.3801, 78.4793),
-    GeoPoint(17.3780, 78.4768),
-    GeoPoint(17.3757, 78.4749),
-    GeoPoint(17.3733, 78.4735),
-    GeoPoint(17.3709, 78.4728),
-    GeoPoint(17.3686, 78.4730),
-    GeoPoint(17.3663, 78.4734),
-    GeoPoint(17.3640, 78.4740),
-    GeoPoint(17.3616, 78.4747), // Charminar
-  ];
-
-  final StreamController<GeoPoint> _positions =
-      StreamController<GeoPoint>.broadcast();
-
+  final _positions = StreamController<GeoPoint>.broadcast();
+  late final List<GeoPoint> _route;
+  late GeoPoint _current;
+  late double _remaining;
+  int _segment = 0;
   Timer? _timer;
-  int _index = 0;
-  GeoPoint _current = _demoRoute.first;
 
   @override
   Stream<GeoPoint> get positions => _positions.stream;
-
   @override
-  GeoPoint? get currentPosition => _current;
-
+  GeoPoint get currentPosition => _current;
   @override
-  List<GeoPoint> get route => List<GeoPoint>.unmodifiable(_demoRoute);
-
+  double? get accuracyMeters => null;
+  @override
+  List<GeoPoint> get route => _route;
+  @override
+  double get remainingRouteMeters => _remaining;
   @override
   bool get isTracking => _timer != null;
 
+  void _reset() {
+    _segment = 0;
+    _current = route.first;
+    _remaining = pathLength(route);
+  }
+
+  void _advance(double meters) {
+    _remaining = math.max(0, _remaining - meters);
+    while (meters > 0 && _segment < route.length - 1) {
+      final next = route[_segment + 1];
+      final distance = distanceMeters(_current, next);
+      if (meters >= distance) {
+        meters -= distance;
+        _current = next;
+        _segment++;
+      } else {
+        final fraction = meters / distance;
+        _current = GeoPoint(
+          _current.lat + (next.lat - _current.lat) * fraction,
+          _current.lng + (next.lng - _current.lng) * fraction,
+        );
+        break;
+      }
+    }
+    if (_segment == route.length - 1 || _remaining < 0.001) {
+      _remaining = 0;
+      _current = route.last;
+      _timer?.cancel();
+      _timer = null;
+    }
+    _positions.add(_current);
+  }
+
   @override
   Future<void> startTracking() async {
-    if (_positions.isClosed) return;
-    _timer?.cancel();
-    _index = 0;
-    _current = _demoRoute.first;
+    if (_positions.isClosed || isTracking) return;
     _positions.add(_current);
-
-    _timer = Timer.periodic(stepInterval, (_) {
-      if (_index >= _demoRoute.length - 1) {
-        _stopTimer();
-        return;
-      }
-      _index++;
-      _current = _demoRoute[_index];
-      if (!_positions.isClosed) _positions.add(_current);
-      if (_index >= _demoRoute.length - 1) _stopTimer();
+    if (_remaining == 0) return;
+    var tick = 0;
+    _timer = Timer.periodic(stepInterval, (timer) {
+      final elapsed = stepInterval * (timer.tick - tick);
+      tick = timer.tick;
+      _advance(
+        elapsed.inMicroseconds /
+            Duration.microsecondsPerSecond *
+            walkingMetersPerSecond,
+      );
     });
   }
 
   @override
-  Future<GeoPoint?> refreshCurrentPosition() async => _current;
+  Future<GeoPoint> refreshCurrentPosition() async => _current;
 
   @override
-  Future<void> stopTracking() async {
-    _stopTimer();
-    _index = 0;
-    _current = _demoRoute.first;
+  Future<void> stopTracking({bool reset = true}) async {
+    _timer?.cancel();
+    _timer = null;
+    if (reset) _reset();
   }
 
   @override
   Future<void> dispose() async {
-    _stopTimer();
-    if (!_positions.isClosed) await _positions.close();
-  }
-
-  void _stopTimer() {
-    _timer?.cancel();
-    _timer = null;
+    await stopTracking();
+    await _positions.close();
   }
 }

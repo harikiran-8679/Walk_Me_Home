@@ -1,27 +1,31 @@
 import '../models/geo_point.dart';
 
-/// Source of phone location for journeys and alerts.
-abstract class LocationService {
-  /// Location updates. The mock emits the fixed 12-point demo route.
+enum LocationFailure implements Exception {
+  disabled('Turn on device location, then retry.'),
+  denied('Allow precise location while using the app, then retry.'),
+  blocked('Allow precise location in the app settings, then retry.'),
+  inaccurate(
+    'Waiting for a more accurate GPS fix. Enable precise location or move outdoors.',
+  ),
+  timeout('No recent GPS fix. Check your signal and retry.'),
+  unavailable('Location unavailable. Check device settings and retry.');
+
+  const LocationFailure(this.message);
+  final String message;
+}
+
+/// A journey's foreground location source. Errors leave the last fix intact.
+abstract interface class LocationService {
   Stream<GeoPoint> get positions;
-
-  /// Last emitted point, or the route start before tracking begins.
   GeoPoint? get currentPosition;
-
-  /// Planned route for the map. The mock returns the 12-point demo polyline.
-  /// A real implementation may return an empty list.
+  double? get accuracyMeters;
   List<GeoPoint> get route;
 
+  /// Only simulated walks have a predetermined path.
+  double? get remainingRouteMeters;
   bool get isTracking;
-
-  /// Begin emitting the simulated route (or real GPS updates).
   Future<void> startTracking();
-
-  /// Read the latest position immediately, if available.
   Future<GeoPoint?> refreshCurrentPosition();
-
-  /// Stop tracking and reset the mock route for the next journey.
-  Future<void> stopTracking();
-
+  Future<void> stopTracking({bool reset = true});
   Future<void> dispose();
 }

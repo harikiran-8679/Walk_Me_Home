@@ -91,6 +91,8 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      // This test exercises the simulated responders around a known origin.
+      container.read(appModeProvider.notifier).select(AppMode.demo);
       final controller = container.read(emergencyControllerProvider.notifier);
       await container
           .read(guardianListProvider.notifier)
@@ -184,6 +186,44 @@ void main() {
       final idle = container.read(emergencyControllerProvider);
       expect(idle.phase, EmergencyPhase.idle);
       expect(idle.lastIncident, isNotNull);
+    },
+  );
+
+  test(
+    'Live SOS without GPS never uses a simulated responder origin',
+    () async {
+      final motion = _TestMotionService();
+      addTearDown(motion.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(InMemoryStore()),
+          safetyConfigProvider.overrideWithValue(_fastConfig),
+          motionServiceProvider.overrideWithValue(motion),
+        ],
+      );
+      addTearDown(container.dispose);
+      final emergency = container.read(emergencyControllerProvider.notifier);
+      expect(container.read(appModeProvider), AppMode.live);
+      expect(emergency.triggerInAppSos(), isTrue);
+      emergency.sendNow();
+      await _waitFor(
+        () => container
+            .read(emergencyControllerProvider)
+            .tiersActivated
+            .contains(EscalationTier.tier3),
+      );
+      final active = container.read(emergencyControllerProvider);
+      expect(active.location, isNull);
+      expect(active.dispatches.map((d) => d.recipient.kind).toSet(), {
+        RecipientKind.guardian,
+        RecipientKind.police,
+      });
+      expect(
+        active.log.where(
+          (entry) => entry.message.contains('no location available'),
+        ),
+        hasLength(2),
+      );
     },
   );
 
@@ -492,13 +532,11 @@ void main() {
     test(
       'phone off blocks check-in and confirmation while the cloud escalates',
       () async {
+        container.read(appModeProvider.notifier).select(AppMode.demo);
         final journey = container.read(journeyControllerProvider.notifier);
         final collector = container.read(demoMetricsProvider.notifier);
         collector.beginScenario('B');
-        expect(
-          await journey.startJourney(destination: 'Home', expectedMinutes: 15),
-          isTrue,
-        );
+        expect(await journey.startJourney(destination: 'Home'), isTrue);
         final before = cloud.latestHeartbeat!;
         final off = journey.setPhoneSilent(true);
         await journey.checkIn();
