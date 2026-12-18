@@ -4,6 +4,8 @@
 
 Team YUKTHI · SEVA First Innovation Challenge 2026
 
+> **Stage 5c on `stage5-real`** — [Set up FastAPI, PostgreSQL, the worker and Android](backend/README.md). Live uses phone GPS and server monitoring. Alert delivery is simulated. The guide below covers the earlier Demo build.
+>
 > **Stage 4 is complete.** The Demo Control Panel, Scenario Runner and Metrics are available on `stage4-wip`.
 > [Run the six scenarios](#stage-4-demo-guide). All deliveries, including 112 and SMS, are simulated.
 > See [Current status](#current-status) and [Not yet implemented](#not-yet-implemented).
