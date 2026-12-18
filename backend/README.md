@@ -89,3 +89,7 @@ SQL
 ## Hosting
 
 An [Oracle Cloud Always Free A1 VM](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) can host all three containers continuously within 1,500 OCPU-hours and 9,000 GB-hours per month, equivalent to 2 OCPUs and 12 GB RAM. Capacity varies, and Oracle can reclaim idle instances after a seven-day evaluation. This is not guaranteed uptime. [Render free web services](https://render.com/docs/free) sleep after 15 minutes without inbound traffic, making them unsuitable for this independent monitor. A laptop sleeping also stops local processing. The tunnel cannot keep the host awake.
+
+## Android lock-screen regression check
+
+Use normal speed. Start Live from a visible activity with accurate GPS and notification permission enabled. Confirm the ongoing Live journey notification appears. Run the SQL watch above and wait for two beats. Press Home for two minutes, then lock the display for at least three minutes without disconnecting the network. Check that received continues to increase about every ten seconds and status stays watching. Unlock and return via the notification. End the journey and check the notification disappears and received stops increasing. Repeat with airplane mode to verify confirmation after three misses. If a failure occurs record the server timestamps, network transitions and Android battery restrictions. A foreground service and partial wake lock reduce suspension risk but cannot guarantee connectivity or survive force-stop.

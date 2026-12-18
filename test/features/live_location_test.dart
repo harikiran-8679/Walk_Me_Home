@@ -62,7 +62,11 @@ class _Gps extends GeolocatorPlatform {
 
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
-    expect(locationSettings?.accuracy, LocationAccuracy.high);
+    final config =
+        (locationSettings as AndroidSettings).foregroundNotificationConfig;
+    expect(config?.enableWakeLock, isTrue);
+    expect(config?.setOngoing, isTrue);
+    expect(locationSettings.accuracy, LocationAccuracy.high);
     return updates.stream;
   }
 }

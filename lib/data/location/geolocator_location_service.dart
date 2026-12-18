@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../domain/models/geo_point.dart';
@@ -93,13 +97,32 @@ class GeolocatorLocationService implements LocationService {
     final generation = _generation;
     final first = await refreshCurrentPosition();
     if (generation != _generation || _updates.isClosed) return;
+    if (Platform.isAndroid) {
+      try {
+        await AndroidFlutterLocalNotificationsPlugin()
+            .requestNotificationsPermission();
+      } on MissingPluginException {
+        // No notification plugin on a headless test engine.
+      } on PlatformException {
+        // Android still allows the foreground service if notifications are denied.
+      }
+    }
+    if (generation != _generation || _updates.isClosed) return;
     _updates.add(first);
     try {
       _subscription = _gps
           .getPositionStream(
-            locationSettings: const LocationSettings(
+            locationSettings: AndroidSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 0,
+              intervalDuration: const Duration(seconds: 5),
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'Walk Me Home • Live journey',
+                notificationText:
+                    'Location and safety heartbeats active. Tap to return.',
+                notificationChannelName: 'Live journeys',
+                setOngoing: true,
+                enableWakeLock: true,
+              ),
             ),
           )
           .timeout(const Duration(seconds: 30))
