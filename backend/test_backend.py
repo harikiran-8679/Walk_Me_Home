@@ -197,3 +197,12 @@ def test_band_journey(client,monkeypatch):
     assert 'button_double' in [ev['kind'] for ev in guardian['events']]
     c.send_event('end')
     assert not packet('button_long')['paired']
+
+
+def test_live_sos_escalation_and_replay(client):
+    client.send_event('heartbeat',battery=90)
+    event_id=str(uuid4())
+    for _ in range(2):
+        assert client.send_event('sos',event_id=event_id).json()['status']=='tier1'
+    assert client.sql("SELECT count(*) FROM timeline WHERE kind='tier1'")==1
+    assert client.send_event('resolve',battery=90).json()['status']=='watching'

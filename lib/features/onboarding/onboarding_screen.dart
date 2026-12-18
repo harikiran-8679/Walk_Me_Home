@@ -246,9 +246,7 @@ class _HowItWorksPage extends StatelessWidget {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Demo build: the band input and every alert are simulated. '
-                    'Nothing is really sent. Timed steps can run 5x faster '
-                    'for the demo.',
+                    'Live journeys can alert guardians who join Telegram. SMS, 112 and nearby response are simulated. Demo mode sends no alerts.',
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.45,

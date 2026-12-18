@@ -19,7 +19,7 @@ class MonitoringSession {
   final int batteryLowPercent;
 }
 
-enum PhoneAction { heartbeat, confirm, help, resolve }
+enum PhoneAction { heartbeat, confirm, help, resolve, sos }
 
 /// One heartbeat sent by the phone to the cloud monitor.
 class HeartbeatPing {

@@ -157,6 +157,7 @@ class EmergencyController extends Notifier<EmergencyState> {
   DeadManSignal? _pendingSignal;
   String? _alertId;
   int _runToken = 0;
+  Future<bool>? _activation;
   DateTime? _alertStartedAt;
   DateTime? _tier1At;
 
@@ -240,12 +241,10 @@ class EmergencyController extends Notifier<EmergencyState> {
   FutureOr<PinOutcome> standDownWithPin(String pin) {
     if (state.phase != EmergencyPhase.active) return PinOutcome.ignored;
     if (pin != AppConstants.normalPin) return PinOutcome.wrongPin;
-    if ((state.kind == AlertKind.deadManSwitch ||
-            state.trigger == AlertTrigger.bandDoublePress ||
-            state.trigger == AlertTrigger.bandLongPress) &&
-        ref.read(appModeProvider) == AppMode.live) {
+    if (ref.read(appModeProvider) == AppMode.live &&
+        ref.read(journeyControllerProvider).isActive) {
       final incident = state.incidentId;
-      return _remoteAction(PhoneAction.resolve).then((ok) {
+      return _resolveRemote().then((ok) {
         if (!ok || !ref.mounted || state.incidentId != incident) {
           return PinOutcome.ignored;
         }
@@ -301,6 +300,12 @@ class EmergencyController extends Notifier<EmergencyState> {
     _applyBandLed(LedPattern.idle);
   }
 
+  Future<bool> _resolveRemote() async {
+    await _activation;
+    if (!ref.mounted) return false;
+    return _remoteAction(PhoneAction.resolve);
+  }
+
   Future<bool> _remoteAction(PhoneAction action) async {
     if (ref.read(appModeProvider) != AppMode.live) return false;
     final journey = ref.read(journeyControllerProvider);
@@ -328,7 +333,7 @@ class EmergencyController extends Notifier<EmergencyState> {
   /// Answer the dead-man prompt by asking for help straight away.
   void sendHelpNow() {
     if (state.phase != EmergencyPhase.confirming) return;
-    unawaited(_remoteAction(PhoneAction.help));
+    _activation = _remoteAction(PhoneAction.help);
     _activate(
       kind: AlertKind.deadManSwitch,
       trigger: AlertTrigger.deadManSwitch,
@@ -561,6 +566,13 @@ class EmergencyController extends Notifier<EmergencyState> {
     final alertId = _alertId ?? _uuid.v4();
     _alertId = alertId;
     final location = state.location ?? _currentLocation();
+    if (ref.read(appModeProvider) == AppMode.live &&
+        ref.read(journeyControllerProvider).isActive &&
+        trigger != AlertTrigger.bandDoublePress &&
+        trigger != AlertTrigger.bandLongPress &&
+        trigger != AlertTrigger.deadManSwitch) {
+      _activation = _remoteAction(PhoneAction.sos);
+    }
 
     state = EmergencyState(
       phase: EmergencyPhase.active,

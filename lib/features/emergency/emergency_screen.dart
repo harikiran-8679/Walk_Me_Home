@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_router.dart';
+import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/app_card.dart';
@@ -408,8 +409,7 @@ class EmergencyScreen extends ConsumerWidget {
             Text(
               phoneOff
                   ? 'The demo phone is off and cannot answer. The cloud monitor will escalate when the countdown ends.'
-                  : 'Answering sends a heartbeat to the cloud monitor and stops the '
-                        'countdown. Demo only: nothing is really sent.',
+                  : 'Confirming tells the monitor you are safe. SMS and 112 are simulated.',
               style: textTheme.bodySmall?.copyWith(
                 color: AppColors.navyMuted,
                 height: 1.35,
@@ -475,12 +475,12 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              state.silent
-                  ? 'No sound or vibration. Help is being alerted in the '
-                        'background. Demo only: nothing is really sent.'
-                  : 'Help is being alerted in stages. Keep this screen open '
-                        'or hand the phone to someone you trust. Demo only: '
-                        'nothing is really sent.',
+              ref.watch(appModeProvider) != AppMode.live ||
+                      !ref.watch(journeyControllerProvider).isActive
+                  ? 'Simulation only. Telegram requires an active Live journey.'
+                  : ref.watch(backendOfflineProvider)
+                  ? 'Server unreachable. Alert delivery is unconfirmed. SMS and 112 are simulated.'
+                  : 'Only subscribed Telegram guardians can receive server alerts. SMS, 112 and nearby response are simulated.',
               style: textTheme.bodySmall?.copyWith(
                 color: Colors.white,
                 height: 1.35,
@@ -642,8 +642,7 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Demo only: all deliveries were simulated. Nothing was really '
-              'sent.',
+              'The delivery list is simulated. Telegram delivery is handled separately by the server.',
               style: textTheme.bodySmall?.copyWith(color: AppColors.navyMuted),
             ),
           ],

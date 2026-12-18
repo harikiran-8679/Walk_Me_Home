@@ -83,7 +83,7 @@ class _GuardianFormSheetState extends State<_GuardianFormSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'This person receives simulated alerts. Nothing is really sent.',
+                'Share a private invite during a Live journey. The guardian must join Telegram. SMS and 112 are simulated.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 18),

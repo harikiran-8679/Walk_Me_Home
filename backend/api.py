@@ -48,7 +48,7 @@ async def health():
 class PhoneEvent(BaseModel):
     source: Literal['phone','band'] = 'phone'
     event_id: UUID
-    type: Literal['start', 'heartbeat', 'confirm', 'help', 'resolve', 'end']
+    type: Literal['start', 'heartbeat', 'confirm', 'help', 'resolve', 'sos', 'end']
     battery: int | None = Field(None, ge=0, le=100)
     battery_low: bool = False
     lat: float | None = Field(None, ge=-90, le=90)
@@ -134,7 +134,13 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
                 await db.execute("UPDATE sessions SET status='pending',deadline=NULL,escalated_at=NULL WHERE id=$1",child)
                 await emit(db,child,kind,'walker')
             return await snapshot(db,sid,key)
-        if kind == 'help' and status == 'confirming':
+        if kind == 'sos' and not status.startswith('tier'):
+            await db.execute('''UPDATE sessions SET status='tier1', escalated_at=$2,
+                 incident=incident+CASE WHEN status='confirming' THEN 0 ELSE 1 END
+                 WHERE id=$1''',sid,now)
+            await emit(db,sid,'sos','walker')
+            await emit(db,sid,'tier1',TIERS[0][2])
+        elif kind == 'help' and status == 'confirming':
             await db.execute("""
                 UPDATE sessions SET status='tier1',escalated_at=$2 WHERE id=$1
             """, sid, now)
