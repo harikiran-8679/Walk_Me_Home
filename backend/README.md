@@ -1,10 +1,10 @@
-# Checkpoint 5c — Live heartbeat backend
+# Live backend operations
 
-Use these instructions on `stage5-real`. The root README describes the earlier simulated build. This checkpoint stores the latest GPS fix, phone battery and server-timed events in PostgreSQL. A separate worker records escalation decisions even when the phone is off. **No guardian, volunteer, responder or emergency service receives a message in 5c.** Use test data. Do not rely on this demo for personal safety.
+Read the [Stage 5 setup](../README.md#live-setup) for upgrades and Telegram configuration. The API and worker can send real Telegram alerts. SMS, 112 and nearby dispatch stay simulated. Use consenting test participants.
 
 ## 1. Start locally
 
-On macOS, install Docker Desktop, Flutter and the Android SDK. Open Docker Desktop and wait for its engine to start. In a terminal at the repository root, run the following. The credentials command preserves an existing root `.env`. This workspace already has one.
+On macOS, install Docker Desktop, Flutter and the Android SDK. Open Docker Desktop and wait for its engine to start. In a terminal at the repository root, run the following. The credentials command preserves an existing root `.env`. Do not overwrite existing credentials.
 
 ```sh
 git branch --show-current
@@ -55,28 +55,28 @@ Select the Android device if prompted. The URL is public configuration. Never pu
 
 1. Finish Live onboarding with a test guardian. Check **Backend online** on Home. If the URL is missing or the health check fails while idle, Home shows an orange banner and selects **Demo (simulated)**. After restoring connectivity select **Live** again. Demo uses MockCloud and the local scenario runner.
 2. Start a Live journey, grant location access and select a destination. Keep the app open. Wait for at least one acknowledged heartbeat. For the escalation test use a phone above 10% charge.
-3. On the host, watch server events in a separate terminal. The query shows the newest session without printing its token or coordinates.
+3. On the host, watch server events in a separate terminal. The query shows the newest phone session without printing its token or coordinates.
 
 ```sh
 docker compose exec -T db psql -U walker -d walker <<'SQL'
 SELECT s.status, s.received, s.battery, s.last_heartbeat, s.deadline,
        t.kind, t.at, t.audience
-FROM (SELECT * FROM sessions ORDER BY created_at DESC LIMIT 1) s
+FROM (SELECT * FROM sessions WHERE parent_id IS NULL ORDER BY created_at DESC LIMIT 1) s
 LEFT JOIN timeline t ON t.session_id=s.id
 ORDER BY t.at;
 \watch 2
 SQL
 ```
 
-4. Turn on airplane mode and disable Wi-Fi, or switch off the phone. Leave the host online. The app cannot display a prompt while disconnected. Watch the server output. Three missed 10-second beats start a 60-second confirmation period. Without confirmation, Tier 1 records guardians and simulated 112, Tier 2 adds volunteers within 300 m after 10 more seconds, and Tier 3 widens to 500 m and adds fixed responders 30 seconds after Tier 1. The worker scans once a second. If the last flag was low or battery was at most 10%, only a battery notice is recorded.
+4. Turn on airplane mode and disable Wi-Fi, or switch off the phone. Leave the host online. The app cannot display a prompt while disconnected. Watch the server output. At normal speed, three missed 10-second beats start a 60-second confirmation period. Without confirmation, Tier 1 records guardians and simulated 112, Tier 2 adds volunteers within 300 m after 10 more seconds, and Tier 3 widens to 500 m and adds fixed responders 30 seconds after Tier 1. The worker scans once a second. If the last flag was low or battery was at most 10%, only a battery notice is recorded.
 5. For an interactive confirmation test, restore connectivity during the prompt while the app is still open. A routine ping cannot dismiss the prompt. Select **I am OK** before the server deadline. An active Live outage keeps the session and retries instead of silently replacing it with a simulation. If a stop fails, reconnect and retry ending the journey.
 6. Press Ctrl+C to stop watching. End the journey before stopping the tunnel with Ctrl+C. Run `docker compose stop` when finished. Use `docker compose up -d` to restart. The database volume persists, including test locations and the event history.
 
 ## HTTP and trust boundaries
 
 - `GET /health` checks service readiness. `POST /sessions/{uuid}` takes a fresh random 32-byte URL-safe Base64 bearer in the Authorization header on start. The app reuses it only for that session. PostgreSQL stores its SHA-256 digest. Keep the bearer private. It grants control of the session and is unsuitable for a guardian link.
-- Send JSON fields `event_id` (UUID) and `type` (start, heartbeat, confirm, help, resolve or end). A heartbeat can include `lat`, `lng`, `battery` and `battery_low`. Reuse the event UUID only for retries of that event. A start is pending until the first ping. `GET /sessions/{uuid}` with the same bearer reads the current snapshot. End blocks reads and new events. A repeated end is acknowledged so a lost reply is safe to retry.
-- `POST /band-events` requires `X-API-Key` and a stable UUID `Idempotency-Key` per event. Configure distinct random 32-byte hex keys in the root `.env` as comma-separated ID=key pairs under `BAND_KEYS`. Restart the API with `docker compose up -d api` after key changes. Provision only the matching key to each band. This endpoint validates and stores events. Pairing and band-triggered alerts belong to 5e. The four accepted types are heartbeat, button_double, button_long and battery_low. A valid JSON body follows.
+- Send JSON fields `event_id` (UUID) and `type` (start, heartbeat, confirm, help, sos, resolve or end). A heartbeat can include `lat`, `lng`, `battery` and `battery_low`. Reuse the event UUID only for retries of that event. A start is pending until the first ping. The owner can POST to the session’s /invite endpoint with a share_location boolean query parameter, or /pair with band_id and code in JSON. Guardian status accepts only the read-only token at GET /guardian/status. `GET /sessions/{uuid}` with the same bearer reads the current snapshot. End blocks reads and new events. A repeated end is acknowledged so a lost reply is safe to retry.
+- `POST /band-events` requires `X-API-Key` and a stable UUID `Idempotency-Key` per event. Configure distinct random 32-byte hex keys in the root `.env` as comma-separated ID=key pairs under `BAND_KEYS`. Restart the API with `docker compose up -d api` after key changes. Provision only the matching key to each band. This endpoint validates and stores events. Paired packets drive the independent band monitor and button alerts. See [band setup](../README.md#how-the-hardware-plugs-in). The four accepted types are heartbeat, button_double, button_long and battery_low. A valid JSON body follows.
 
 ```json
 {"band_id":"band01","type":"heartbeat","lat":17.385,"lng":78.4867,"battery":77,"signal":-65,"ts":"2026-12-18T02:00:00Z"}
