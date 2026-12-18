@@ -114,15 +114,11 @@ class _GuardianFormSheetState extends State<_GuardianFormSheet> {
                   labelText: 'Phone number',
                   hintText: '+91 90000 00001',
                   prefixIcon: Icon(Icons.phone_outlined),
-                  helperText: 'Demo only. No SMS or call is sent.',
+                  helperText: 'Use 10–15 digits, with an optional leading +.',
                 ),
                 validator: (value) {
-                  final digits = (value ?? '').replaceAll(
-                    RegExp(r'[^0-9]'),
-                    '',
-                  );
-                  if (digits.length < 10 || digits.length > 15) {
-                    return 'Enter 10 to 15 digits';
+                  if (!Guardian.validPhone(value ?? '')) {
+                    return 'Enter a valid number with 10–15 digits';
                   }
                   return null;
                 },

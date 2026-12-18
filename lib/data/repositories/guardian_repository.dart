@@ -4,35 +4,43 @@ import '../../domain/models/guardian.dart';
 import '../local/key_value_store.dart';
 import '../mock/demo_seed.dart';
 
-/// Saves and loads the guardian circle.
-///
-/// On first run, or when stored data is damaged, the demo guardians are
-/// returned so the safety net is never empty.
-class GuardianRepository {
-  GuardianRepository(this._store);
+/// The legacy circle can contain simulated contacts. Keep it in Demo only.
+abstract interface class GuardianRepository {
+  List<Guardian> load();
+  Future<void> save(List<Guardian> guardians);
+}
+
+class LocalGuardianRepository implements GuardianRepository {
+  LocalGuardianRepository(this._store, {required this.demo});
 
   final KeyValueStore _store;
+  final bool demo;
+  static const liveKey = 'live_guardians_v1';
+  String get _key => demo ? 'guardians_v1' : liveKey;
 
-  static const String storageKey = 'guardians_v1';
+  List<Guardian> _fallback() => demo ? List.of(demoGuardians) : [];
 
+  @override
   List<Guardian> load() {
-    final raw = _store.getString(storageKey);
-    if (raw == null) return List<Guardian>.of(demoGuardians);
     try {
+      final raw = _store.getString(_key);
+      if (raw == null) return _fallback();
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return List<Guardian>.of(demoGuardians);
+      if (decoded is! List) return _fallback();
       final guardians = decoded
           .whereType<Map<String, dynamic>>()
           .map(Guardian.fromJson)
+          .where((guardian) => demo || guardian.isValid)
           .toList();
-      return guardians.isEmpty ? List<Guardian>.of(demoGuardians) : guardians;
+      return guardians.isEmpty ? _fallback() : guardians;
     } catch (_) {
-      return List<Guardian>.of(demoGuardians);
+      return _fallback();
     }
   }
 
+  @override
   Future<void> save(List<Guardian> guardians) {
     final payload = jsonEncode(guardians.map((g) => g.toJson()).toList());
-    return _store.setString(storageKey, payload);
+    return _store.setString(_key, payload);
   }
 }

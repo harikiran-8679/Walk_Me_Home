@@ -16,6 +16,8 @@ import 'package:walk_me_home/domain/models/geo_point.dart';
 import 'package:walk_me_home/domain/services/location_service.dart';
 import 'package:walk_me_home/features/journey/journey_controller.dart';
 
+import '../guardian_fixture.dart';
+
 const _start = GeoPoint(12.9716, 77.5946);
 
 Position _fix(GeoPoint point, {double accuracy = 5, int age = 0}) => Position(
@@ -252,6 +254,7 @@ void main() {
 
   Future<ProviderContainer> launch(WidgetTester tester) async {
     final store = InMemoryStore();
+    await saveLiveGuardian(store);
     await store.setBool(OnboardingController.storageKey, true);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 740);

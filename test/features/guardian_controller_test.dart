@@ -12,6 +12,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
+    container.read(appModeProvider.notifier).select(AppMode.demo);
     final initial = container.read(guardianListProvider);
     expect(initial, hasLength(3));
 
@@ -41,6 +42,7 @@ void main() {
       overrides: [keyValueStoreProvider.overrideWithValue(store)],
     );
     addTearDown(second.dispose);
+    second.read(appModeProvider.notifier).select(AppMode.demo);
     final reloaded = second.read(guardianListProvider);
     expect(reloaded, hasLength(2));
     expect(reloaded.first.canSeeLocation, isFalse);

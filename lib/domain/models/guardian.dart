@@ -8,6 +8,19 @@ class Guardian {
     this.canSeeLocation = true,
   });
 
+  /// Format validation only. No call or SMS is sent.
+  static bool validPhone(String phone) {
+    final value = phone.trim();
+    if (!RegExp(r'^\+?[0-9]+(?:[ -][0-9]+)*$').hasMatch(value)) return false;
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.length >= 10 &&
+        digits.length <= 15 &&
+        !value.startsWith('+0') &&
+        RegExp(r'[1-9]').hasMatch(digits);
+  }
+
+  bool get isValid => name.trim().isNotEmpty && validPhone(phone);
+
   final String id;
   final String name;
   final String phone;

@@ -9,6 +9,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
 import '../guardians/guardian_controller.dart';
+import '../guardians/guardian_form_sheet.dart';
+import '../mode_switch.dart';
 
 /// Three-step onboarding: welcome, how it works, and the guardian circle.
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -99,7 +101,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   : SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                        onPressed: _finish,
+                        onPressed: ref.watch(guardianListProvider).isEmpty
+                            ? null
+                            : _finish,
                         child: const Text('Start using Walk Me Home'),
                       ),
                     ),
@@ -338,11 +342,32 @@ class _GuardiansPage extends ConsumerWidget {
           Text('Choose your guardians', style: textTheme.headlineMedium),
           const SizedBox(height: 6),
           Text(
-            'Keep ${AppConstants.minGuardians} or ${AppConstants.maxGuardians} '
+            'Keep ${controller.minimum} to ${AppConstants.maxGuardians} '
             'trusted people in your circle. You can edit them any time from Home.',
             style: textTheme.bodyMedium?.copyWith(color: AppColors.navyMuted),
           ),
           const SizedBox(height: 18),
+          const ModeSwitch(),
+          const SizedBox(height: 12),
+          if (guardians.isEmpty)
+            const Text(
+              'Add a guardian with a valid phone number to continue in Live.',
+            ),
+          if (controller.canAdd)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Add guardian'),
+              onPressed: () async {
+                final draft = await showGuardianFormSheet(context);
+                if (draft == null || !context.mounted) return;
+                await controller.add(
+                  name: draft.name,
+                  phone: draft.phone,
+                  relation: draft.relation,
+                );
+              },
+            ),
+          const SizedBox(height: 12),
           for (final guardian in guardians)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),

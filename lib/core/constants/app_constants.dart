@@ -12,7 +12,8 @@ abstract final class AppConstants {
   static const String normalPin = '1234';
   static const String duressPin = '1122';
 
-  static const int minGuardians = 2;
+  static const int minGuardians = 1;
+  static const int minDemoGuardians = 2;
   static const int maxGuardians = 3;
 
   /// Hold time for the in-app SOS button.

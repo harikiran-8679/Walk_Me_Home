@@ -14,10 +14,6 @@ import '../../core/utils/time_format.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/demo_badge.dart';
 import '../../domain/models/guardian.dart';
-import '../../domain/models/geo_point.dart';
-import '../../domain/services/location_service.dart';
-import '../emergency/emergency_controller.dart';
-import '../demo_panel/scenario_runner.dart';
 import '../../domain/models/journey.dart';
 import '../../domain/models/wearable_status.dart';
 import '../demo_panel/demo_control_panel.dart';
@@ -25,6 +21,7 @@ import '../emergency/silent_alert_card.dart';
 import '../emergency/sos_hold_button.dart';
 import '../guardians/guardian_controller.dart';
 import '../journey/journey_controller.dart';
+import '../mode_switch.dart';
 
 /// Home: band state, active journey, guardian circle, and a short explainer.
 class HomeScreen extends ConsumerWidget {
@@ -59,7 +56,7 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   const _DemoHeader(),
                   const SizedBox(height: 10),
-                  const _ModeSwitch(),
+                  const ModeSwitch(),
                   const SizedBox(height: 18),
                   Text(
                     'Stay safe on every walk.',
@@ -543,69 +540,6 @@ class _DemoHeaderState extends State<_DemoHeader> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ModeSwitch extends ConsumerStatefulWidget {
-  const _ModeSwitch();
-  @override
-  ConsumerState<_ModeSwitch> createState() => _ModeSwitchState();
-}
-
-class _ModeSwitchState extends ConsumerState<_ModeSwitch> {
-  bool _busy = false;
-  Future<void> _select(AppMode mode) async {
-    if (mode == ref.read(appModeProvider)) return;
-    GeoPoint? origin;
-    if (mode == AppMode.demo) {
-      setState(() => _busy = true);
-      try {
-        origin = await ref.read(liveLocationProvider).refreshCurrentPosition();
-      } on LocationFailure {
-        // The demo still works offline with a sample origin.
-      }
-      if (!mounted) return;
-      setState(() => _busy = false);
-    }
-    if (ref.read(journeyControllerProvider).isActive ||
-        ref.read(emergencyControllerProvider).phase != EmergencyPhase.idle) {
-      return;
-    }
-    ref.read(appModeProvider.notifier).select(mode, origin: origin);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mode = ref.watch(appModeProvider);
-    final locked =
-        ref.watch(journeyControllerProvider.select((s) => s.isActive)) ||
-        ref.watch(
-          emergencyControllerProvider.select(
-            (s) => s.phase != EmergencyPhase.idle,
-          ),
-        ) ||
-        ref.watch(scenarioRunnerProvider.select((s) => s.running));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SegmentedButton<AppMode>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: AppMode.live, label: Text('Live')),
-            ButtonSegment(value: AppMode.demo, label: Text('Demo (simulated)')),
-          ],
-          selected: {mode},
-          onSelectionChanged: locked || _busy
-              ? null
-              : (value) => _select(value.single),
-        ),
-        if (_busy)
-          const Text('Finding a nearby start for the simulated route…'),
-        if (mode == AppMode.demo &&
-            ref.read(appModeProvider.notifier).origin == null)
-          const Text('Location unavailable. Using a sample route.'),
-      ],
     );
   }
 }

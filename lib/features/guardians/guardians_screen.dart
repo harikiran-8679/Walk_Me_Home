@@ -11,7 +11,7 @@ import '../../domain/models/guardian.dart';
 import 'guardian_controller.dart';
 import 'guardian_form_sheet.dart';
 
-/// Manage the 2 to 3 guardians and their location-sharing switches.
+/// Manage guardians and their location-sharing switches.
 class GuardiansScreen extends ConsumerWidget {
   const GuardiansScreen({super.key});
 
@@ -57,9 +57,11 @@ class GuardiansScreen extends ConsumerWidget {
 
     if (!controller.canRemove) {
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Keep at least ${AppConstants.minGuardians} guardians in your circle.',
+            controller.minimum == 1
+                ? 'Keep at least one guardian in your circle.'
+                : 'Keep at least ${controller.minimum} guardians in your circle.',
           ),
         ),
       );
@@ -133,7 +135,7 @@ class GuardiansScreen extends ConsumerWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Keep ${AppConstants.minGuardians} to '
+                            'Keep ${controller.minimum} to '
                             '${AppConstants.maxGuardians} trusted people. '
                             'Guardians with location on receive your live location '
                             'link when an alert starts.',

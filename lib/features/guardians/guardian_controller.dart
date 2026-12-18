@@ -5,7 +5,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_providers.dart';
 import '../../domain/models/guardian.dart';
 
-/// The guardian circle. Keeps 2 to 3 guardians and saves every change.
+/// The guardian circle. Saves changes separately for Live and Demo.
 final guardianListProvider =
     NotifierProvider<GuardianController, List<Guardian>>(
       GuardianController.new,
@@ -21,7 +21,11 @@ class GuardianController extends Notifier<List<Guardian>> {
 
   bool get canAdd => state.length < AppConstants.maxGuardians;
 
-  bool get canRemove => state.length > AppConstants.minGuardians;
+  int get minimum => ref.read(appModeProvider) == AppMode.demo
+      ? AppConstants.minDemoGuardians
+      : AppConstants.minGuardians;
+
+  bool get canRemove => state.length > minimum;
 
   Future<bool> add({
     required String name,
@@ -37,12 +41,14 @@ class GuardianController extends Notifier<List<Guardian>> {
       relation: relation,
       canSeeLocation: canSeeLocation,
     );
+    if (!guardian.isValid) return false;
     state = [...state, guardian];
     await _persist();
     return true;
   }
 
   Future<void> update(Guardian guardian) async {
+    if (!guardian.isValid) return;
     state = [
       for (final item in state)
         if (item.id == guardian.id) guardian else item,

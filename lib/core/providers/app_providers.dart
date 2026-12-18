@@ -36,7 +36,10 @@ final keyValueStoreProvider = Provider<KeyValueStore>((ref) {
 
 /// Persisted guardian circle.
 final guardianRepositoryProvider = Provider<GuardianRepository>((ref) {
-  return GuardianRepository(ref.watch(keyValueStoreProvider));
+  return LocalGuardianRepository(
+    ref.watch(keyValueStoreProvider),
+    demo: ref.watch(appModeProvider) == AppMode.demo,
+  );
 });
 
 /// Whether the 3-step onboarding is finished. Persisted locally.
@@ -48,10 +51,13 @@ class OnboardingController extends Notifier<bool> {
 
   @override
   bool build() {
-    return ref.watch(keyValueStoreProvider).getBool(storageKey) ?? false;
+    final repository = ref.watch(guardianRepositoryProvider);
+    return (ref.watch(keyValueStoreProvider).getBool(storageKey) ?? false) &&
+        repository.load().isNotEmpty;
   }
 
   Future<void> complete() async {
+    if (ref.read(guardianRepositoryProvider).load().isEmpty) return;
     state = true;
     await ref.read(keyValueStoreProvider).setBool(storageKey, true);
   }

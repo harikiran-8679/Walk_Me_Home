@@ -6,6 +6,8 @@ import 'package:walk_me_home/core/config/app_config.dart';
 import 'package:walk_me_home/core/providers/app_providers.dart';
 import 'package:walk_me_home/data/local/key_value_store.dart';
 
+import 'guardian_fixture.dart';
+
 void main() {
   testWidgets('first launch shows onboarding with the demo badge', (
     tester,
@@ -25,6 +27,7 @@ void main() {
 
   testWidgets('finished onboarding opens the home screen', (tester) async {
     final store = InMemoryStore();
+    await saveLiveGuardian(store);
     await store.setBool(OnboardingController.storageKey, true);
 
     await tester.pumpWidget(

@@ -203,6 +203,13 @@ void main() {
       );
       addTearDown(container.dispose);
       final emergency = container.read(emergencyControllerProvider.notifier);
+      await container
+          .read(guardianListProvider.notifier)
+          .add(
+            name: 'Test contact',
+            phone: '+1 202 555 0123',
+            relation: 'Friend',
+          );
       expect(container.read(appModeProvider), AppMode.live);
       expect(emergency.triggerInAppSos(), isTrue);
       emergency.sendNow();
@@ -458,6 +465,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      container.read(appModeProvider.notifier).select(AppMode.demo);
       container.read(emergencyControllerProvider);
       final cloud = container.read(cloudServiceProvider) as MockCloud;
 
@@ -525,6 +533,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      container.read(appModeProvider.notifier).select(AppMode.demo);
       controller = container.read(emergencyControllerProvider.notifier);
       cloud = container.read(cloudServiceProvider) as MockCloud;
     });
@@ -532,7 +541,6 @@ void main() {
     test(
       'phone off blocks check-in and confirmation while the cloud escalates',
       () async {
-        container.read(appModeProvider.notifier).select(AppMode.demo);
         final journey = container.read(journeyControllerProvider.notifier);
         final collector = container.read(demoMetricsProvider.notifier);
         collector.beginScenario('B');
