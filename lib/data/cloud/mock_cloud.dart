@@ -31,6 +31,11 @@ class MockCloud implements CloudService {
   @override
   Future<bool> healthy() async => true;
   @override
+  int get speed => 1;
+  @override
+  Future<String> guardianInvite(bool shareLocation) =>
+      throw const CloudFailure();
+  @override
   Stream<bool> get connectivity => const Stream.empty();
 
   HeartbeatMonitor get monitor => _monitor;

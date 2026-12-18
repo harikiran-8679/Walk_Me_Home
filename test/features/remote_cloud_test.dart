@@ -215,4 +215,39 @@ void main() {
       await cloud.dispose();
     },
   );
+
+  test(
+    'server speed and read-only guardian invite never expose the phone bearer',
+    () async {
+      final cloud = RemoteCloudService(
+        host,
+        MockClient((r) async {
+          if (r.url.path.endsWith('/invite')) {
+            expect(r.url.queryParameters['share_location'], 'false');
+            return http.Response(
+              jsonEncode({'token': 'guardian-only', 'bot': 'test_bot'}),
+              200,
+            );
+          }
+          return http.Response('{"status":"pending","speed":5}', 200);
+        }),
+      );
+      addTearDown(cloud.dispose);
+      await cloud.startMonitoring(
+        MonitoringSession(
+          id: 'journey-100',
+          startedAt: DateTime.now(),
+          batteryPercent: 99,
+          heartbeatInterval: session.heartbeatInterval,
+          missedHeartbeatThreshold: 3,
+          batteryLowPercent: 10,
+        ),
+      );
+      expect(cloud.speed, 5);
+      final message = await cloud.guardianInvite(false);
+      expect(message, contains('/guardian#guardian-only'));
+      expect(message, contains('https://t.me/test_bot?start=guardian-only'));
+      expect(message, isNot(contains('Bearer')));
+    },
+  );
 }

@@ -262,7 +262,7 @@ class JourneyController extends Notifier<JourneyState> {
     );
 
     _heartbeatTimer = Timer.periodic(
-      config.heartbeatInterval,
+      config.heartbeatInterval ~/ cloud.speed,
       (_) => unawaited(_sendHeartbeat()),
     );
     _checkInTimer = Timer.periodic(
@@ -277,7 +277,7 @@ class JourneyController extends Notifier<JourneyState> {
         _entry(
           EventLogType.cloud,
           'Cloud monitor running. Heartbeat every '
-          '${config.heartbeatInterval.inSeconds} s, '
+          '${config.heartbeatInterval.inSeconds ~/ cloud.speed} s, '
           '${config.missedHeartbeatThreshold} misses trigger a check.',
         ),
       ],

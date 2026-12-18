@@ -233,8 +233,9 @@ class _JourneySetupScreenState extends ConsumerState<JourneySetupScreen> {
                       ],
                       const SizedBox(height: 12),
                       Text(
-                        'Keep the app open. Heartbeats every ${config.heartbeatInterval.inSeconds} s. '
-                        "${live ? 'Location and phone battery go to the server. Alerts are simulated.' : 'Monitoring and alerts are simulated.'}",
+                        live
+                            ? 'Location and phone battery go to the server. Share guardian links after starting. SMS and 112 are simulated.'
+                            : 'Heartbeats every ${config.heartbeatInterval.inSeconds} s. Monitoring and alerts are simulated.',
                         style: theme.bodySmall,
                       ),
                       const SizedBox(height: 12),

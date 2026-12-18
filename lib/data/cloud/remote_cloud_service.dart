@@ -25,6 +25,26 @@ Future<int?> phoneBattery() async {
 class RemoteCloudService implements CloudService {
   RemoteCloudService(this.base, this.client, {this.battery = phoneBattery});
   final String base;
+  int _speed = 1;
+  @override
+  int get speed => _speed;
+
+  @override
+  Future<String> guardianInvite(bool shareLocation) async {
+    final id = _session;
+    if (id == null) throw const CloudFailure();
+    final data = await _request(
+      '/sessions/$id/invite?share_location=$shareLocation',
+      {},
+    );
+    final token = data['token'] as String;
+    final bot = data['bot'] as String;
+    final page = Uri.parse(base).resolve('/guardian').replace(fragment: token);
+    return 'Walk Me Home • Private journey ${id.substring(0, 8)}\n$page\n'
+        '${bot.isEmpty ? "Telegram is not configured." : "Join Telegram alerts and press Start: https://t.me/$bot?start=$token"}\n'
+        'Keep this link private. SMS and 112 are simulated.';
+  }
+
   final http.Client client;
   final Future<int?> Function() battery;
   final _updates = StreamController<HeartbeatSnapshot>.broadcast();
@@ -93,6 +113,7 @@ class RemoteCloudService implements CloudService {
     if (_updates.isClosed || registered['status'] != 'pending') {
       throw const CloudFailure();
     }
+    _speed = registered['speed'] == 5 ? 5 : 1;
     _session = session.id;
     _incident = null;
     _lastResponse = null;
@@ -152,7 +173,7 @@ class RemoteCloudService implements CloudService {
     _lastResponse = now;
     final last = DateTime.tryParse(data['last_heartbeat'] ?? '');
     if (last == null) return;
-    final missed = now.difference(last).inSeconds ~/ 10;
+    final missed = now.difference(last).inSeconds ~/ (10 ~/ speed);
     final snapshot = HeartbeatSnapshot(
       sessionId: id,
       receivedCount: data['received'],

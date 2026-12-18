@@ -117,3 +117,47 @@ def test_band(client, monkeypatch):
     for _ in range(2):
         assert client.post('/band-events',json=data,headers=headers).is_success
     assert client.sql('SELECT count(*) FROM band_events') == 1
+
+
+def test_guardian_privacy_and_expiration(client):
+    client.send_event('heartbeat',lat=17,lng=78,battery=44)
+    for share in [True,False]:
+        token = client.post(client.url+'/invite',params={'share_location':share}).json()['token']
+        headers = {'Authorization':'Bearer '+token}
+        assert client.get(client.url,headers=headers).status_code==404
+        data=client.get('/guardian/status',headers=headers).json()
+        assert data['lat']==(17 if share else None)
+        assert data['battery']==44
+    client.send_event('end')
+    assert client.get('/guardian/status',headers=headers).status_code==404
+
+
+def test_speed_and_telegram(client,monkeypatch):
+    import worker
+    import telegram
+    monkeypatch.setattr(worker,'SPEED',5)
+    token=client.post(client.url+'/invite?share_location=true').json()['token']
+    sent=[]
+    async def process():
+        async def send(chat,text):
+            sent.append((chat,text))
+            return True
+        async with app.state.pool.acquire() as db:
+            assert await telegram.join(db,{'chat':{'id':42,'type':'private'},'text':'/start '+token})
+            await telegram.deliver(db,send)
+    client.send_event('heartbeat',battery=60)
+    assert silence(client,5)=='watching'
+    assert silence(client,6)=='confirming'
+    client.sql("UPDATE sessions SET deadline=deadline-interval '12 seconds'")
+    client.tick()
+    assert client.get(client.url).json()['status']=='tier1'
+    client.sql("UPDATE sessions SET escalated_at=now()-interval '6 seconds'")
+    client.tick()
+    client.portal.call(process)
+    client.portal.call(process)
+    assert len(sent)==3
+    assert all(item[0]==42 for item in sent)
+    client.send_event('resolve',battery=6)
+    assert silence(client,6)=='battery_died'
+    client.portal.call(process)
+    assert 'Low battery' in sent[-1][1]

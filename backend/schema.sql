@@ -41,3 +41,19 @@ CREATE TABLE IF NOT EXISTS worker_health (
     singleton boolean PRIMARY KEY CHECK(singleton),
     tick timestamptz NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS invites (
+    digest bytea PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
+    share_location boolean NOT NULL,
+    chat_id bigint
+);
+CREATE TABLE IF NOT EXISTS deliveries (
+    session_id uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
+    incident integer NOT NULL,
+    kind text NOT NULL,
+    chat_id bigint NOT NULL,
+    sent_at timestamptz,
+    next_attempt timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(session_id, incident, kind, chat_id)
+);

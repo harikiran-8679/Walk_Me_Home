@@ -133,6 +133,30 @@ final bandStatusProvider = StreamProvider<WearableStatus>((ref) {
   return ref.watch(wearableServiceProvider).status;
 });
 
+final backendUrlProvider = NotifierProvider<BackendUrl, String>(BackendUrl.new);
+
+class BackendUrl extends Notifier<String> {
+  @override
+  String build() =>
+      ref.watch(keyValueStoreProvider).getString('backend_url') ??
+      const String.fromEnvironment('BACKEND_URL');
+  Future<void> save(String url) async {
+    await ref.read(keyValueStoreProvider).setString('backend_url', url);
+    state = url;
+  }
+}
+
+final backendProbeProvider = Provider<Future<bool> Function(String)>(
+  (ref) => (url) async {
+    final service = RemoteCloudService(url, http.Client());
+    try {
+      return await service.healthy();
+    } finally {
+      await service.dispose();
+    }
+  },
+);
+
 final backendOfflineProvider = NotifierProvider<OfflineFlag, bool>(
   OfflineFlag.new,
 );
@@ -147,10 +171,7 @@ class OfflineFlag extends Notifier<bool> {
 final cloudServiceProvider = Provider<CloudService>((ref) {
   final CloudService service = ref.watch(appModeProvider) == AppMode.demo
       ? MockCloud()
-      : RemoteCloudService(
-          const String.fromEnvironment('BACKEND_URL'),
-          http.Client(),
-        );
+      : RemoteCloudService(ref.watch(backendUrlProvider), http.Client());
   ref.onDispose(() {
     unawaited(service.dispose());
   });

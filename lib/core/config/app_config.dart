@@ -13,8 +13,7 @@ abstract final class AppConfig {
     defaultValue: true,
   );
 
-  static const String demoBadgeText =
-      'Alerts simulated · No messages or calls sent';
+  static const String demoBadgeText = 'SMS and 112 simulated';
 
   static const String bandModeLabel = useMockWearable
       ? 'Band: demo mode (simulated)'

@@ -55,7 +55,12 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 children: [
-                  const _DemoHeader(),
+                  Row(
+                    children: [
+                      const Expanded(child: _DemoHeader()),
+                      if (!journeyState.isActive) const BackendSettingsButton(),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   const ModeSwitch(),
                   BackendStatus(key: ValueKey(demo)),
@@ -66,19 +71,19 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    demo ? 'Tap the logo five times for demo controls.' : 'Live GPS and server monitoring. Band and alert delivery are simulated.',
+                    demo ? 'Tap the logo five times for demo controls.' : 'Live GPS and server monitoring. Share Telegram invites during a journey. SMS and 112 are simulated.',
                     style: textTheme.bodyMedium?.copyWith(
                       color: AppColors.navyMuted,
                     ),
                   ),
                   const SizedBox(height: 18),
-                  _BandCard(status: bandStatus, config: config),
-                  const SizedBox(height: 12),
                   const SosHoldButton(),
                   const SizedBox(height: 12),
                   const SilentAlertCard(),
                   const SizedBox(height: 12),
                   _JourneyCard(state: journeyState),
+                  const SizedBox(height: 12),
+                  _BandCard(status: bandStatus, config: config),
                   const SizedBox(height: 12),
                   _GuardiansCard(guardians: guardians),
                   const SizedBox(height: 12),

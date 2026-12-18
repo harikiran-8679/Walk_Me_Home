@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -9,10 +10,10 @@ from uuid import UUID
 import asyncpg
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
 
-from worker import advance, emit, TIERS
+from worker import advance, emit, TIERS, SPEED
 
 
 @asynccontextmanager
@@ -40,7 +41,7 @@ async def ready(db):
 @app.get('/health')
 async def health():
     await ready(app.state.pool)
-    return {'status': 'ok'}
+    return {'status': 'ok', 'speed': SPEED}
 
 
 class PhoneEvent(BaseModel):
@@ -66,7 +67,7 @@ async def snapshot(db, sid, key):
     """, sid, key)
     if not row:
         raise HTTPException(404)
-    return dict(row)
+    return dict(row, speed=SPEED)
 
 
 @app.get('/sessions/{sid}')
@@ -158,3 +159,39 @@ async def band_event(event: BandEvent, x_api_key: str = Header(),
         ON CONFLICT DO NOTHING
     """, event.band_id, idempotency_key, event.model_dump_json())
     return {'accepted': True}
+
+
+
+
+@app.post('/sessions/{sid}/invite')
+async def invite(sid: UUID, share_location: bool, authorization: str = Header()):
+    await snapshot(app.state.pool, sid, digest(authorization))
+    token = secrets.token_urlsafe(32)
+    await app.state.pool.execute("""
+        INSERT INTO invites(digest,session_id,share_location) VALUES($1,$2,$3)
+    """, hashlib.sha256(token.encode()).digest(), sid, share_location)
+    return {'token': token, 'bot': os.getenv('TELEGRAM_BOT_USERNAME', '').lstrip('@')}
+
+
+@app.get('/guardian')
+async def guardian_page():
+    return FileResponse('guardian.html', headers={'Referrer-Policy':'no-referrer','Cache-Control':'no-store'})
+
+
+@app.get('/guardian/status')
+async def guardian_status(authorization: str = Header()):
+    row = await app.state.pool.fetchrow("""
+        SELECT s.status,s.battery,s.last_heartbeat,i.share_location,
+          CASE WHEN i.share_location THEN s.lat END AS lat,
+          CASE WHEN i.share_location THEN s.lng END AS lng,
+          i.chat_id IS NOT NULL AS subscribed,
+          (SELECT coalesce(json_agg(json_build_object('kind',kind,'at',at)
+            ORDER BY at,kind),'[]')::text FROM timeline WHERE session_id=s.id) AS events
+        FROM sessions s JOIN invites i ON s.id=i.session_id
+        WHERE i.digest=$1 AND s.ended_at IS NULL
+    """, digest(authorization))
+    if not row:
+        raise HTTPException(404)
+    result = dict(row)
+    result['events'] = json.loads(result['events'])
+    return JSONResponse(json.loads(json.dumps(result,default=str)),headers={'Cache-Control':'no-store'})

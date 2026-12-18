@@ -68,3 +68,117 @@ class _BackendStatusState extends ConsumerState<BackendStatus> {
     return Text(_checked ? 'Backend online' : 'Checking backend…');
   }
 }
+
+class BackendSettingsButton extends StatelessWidget {
+  const BackendSettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerRight,
+    child: IconButton(
+      onPressed: () =>
+          showDialog<void>(context: context, builder: (_) => const _Settings()),
+      icon: const Icon(Icons.settings_outlined, size: 18),
+      tooltip: 'Backend URL',
+    ),
+  );
+}
+
+class _Settings extends ConsumerStatefulWidget {
+  const _Settings();
+  @override
+  ConsumerState<_Settings> createState() => _SettingsState();
+}
+
+class _SettingsState extends ConsumerState<_Settings> {
+  late final url = TextEditingController(text: ref.read(backendUrlProvider));
+  bool busy = false;
+  String? message;
+  bool valid = false;
+
+  @override
+  void dispose() {
+    url.dispose();
+    super.dispose();
+  }
+
+  Future<void> testConnection() async {
+    final uri = Uri.tryParse(url.text.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/')) {
+      setState(
+        () => message = 'Enter an HTTPS origin without a path or credentials.',
+      );
+      return;
+    }
+    setState(() => busy = true);
+    final ok = await ref.read(backendProbeProvider)(uri.origin);
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      valid = ok;
+      message = ok
+          ? 'Backend online'
+          : 'Connection failed. Check the URL and worker.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Backend URL'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Only use a trusted server. Live GPS and battery data will be sent here.',
+        ),
+        TextField(
+          controller: url,
+          enabled: !busy,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          onChanged: (_) => setState(() {
+            valid = false;
+            message = null;
+          }),
+        ),
+        if (message != null) Text(message!),
+        TextButton(
+          onPressed: busy ? null : testConnection,
+          child: Text(busy ? 'Checking…' : 'Test connection'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: !valid || busy
+            ? null
+            : () async {
+                if (ref.read(journeyControllerProvider).isActive ||
+                    ref.read(emergencyControllerProvider).phase !=
+                        EmergencyPhase.idle) {
+                  return;
+                }
+                await ref
+                    .read(backendUrlProvider.notifier)
+                    .save(Uri.parse(url.text.trim()).origin);
+                if (!mounted) return;
+                ref.read(backendOfflineProvider.notifier).setOffline(false);
+                ref.read(appModeProvider.notifier).select(AppMode.live);
+                if (context.mounted) Navigator.pop(context);
+              },
+        child: const Text('Save and use Live'),
+      ),
+    ],
+  );
+}

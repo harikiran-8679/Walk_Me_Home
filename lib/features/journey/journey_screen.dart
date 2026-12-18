@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../guardians/guardian_controller.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -148,6 +152,38 @@ class JourneyScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 children: [
                   const SilentAlertCard(),
+                  if (state.live) ...[
+                    Text(
+                      'Server ${ref.watch(cloudServiceProvider).speed}× · SMS and 112 simulated',
+                    ),
+                    for (final guardian in ref.watch(guardianListProvider))
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.share_outlined),
+                        label: Text(
+                          'Share with ${guardian.name} · ${guardian.canSeeLocation ? "GPS" : "alerts only"}',
+                        ),
+                        onPressed: () async {
+                          try {
+                            final text = await ref
+                                .read(cloudServiceProvider)
+                                .guardianInvite(guardian.canSeeLocation);
+                            if (!context.mounted) return;
+                            await const MethodChannel('walk_me_home/share')
+                                .invokeMethod<void>('send', text);
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Could not share the private link. Retry.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                  ],
                   if (state.live && ref.watch(backendOfflineProvider))
                     const AppCard(
                       color: AppColors.orangeSoft,

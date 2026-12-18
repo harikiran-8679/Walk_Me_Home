@@ -7,6 +7,8 @@ class CloudFailure implements Exception {
 /// The backend boundary. Heartbeat monitoring belongs to this side, not the phone.
 abstract class CloudService {
   Future<bool> healthy();
+  int get speed;
+  Future<String> guardianInvite(bool shareLocation);
   Stream<bool> get connectivity;
 
   /// Live view of what the server-side monitor sees.

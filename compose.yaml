@@ -2,6 +2,7 @@ x-service: &service
   build: ./backend
   restart: unless-stopped
   environment: &database
+    DEMO_SPEED: ${DEMO_SPEED:-1}
     PGHOST: db
     PGUSER: walker
     PGDATABASE: walker
@@ -28,10 +29,14 @@ services:
     <<: *service
     environment:
       <<: *database
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       BAND_KEYS: ${BAND_KEYS:-}
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *service
+    environment:
+      <<: *database
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     command: python -u worker.py
 volumes:
   pgdata:
