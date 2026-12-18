@@ -25,6 +25,8 @@ class GeolocatorLocationService implements LocationService {
   GeoPoint? get currentPosition =>
       _fix == null ? null : GeoPoint(_fix!.latitude, _fix!.longitude);
   @override
+  DateTime? get fixAt => _fix?.timestamp;
+  @override
   double? get accuracyMeters => _fix?.accuracy;
   @override
   List<GeoPoint> get route => const [];

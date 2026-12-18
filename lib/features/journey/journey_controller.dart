@@ -394,6 +394,10 @@ class JourneyController extends Notifier<JourneyState> {
       ref.read(backendOfflineProvider.notifier).setOffline(true);
       return;
     }
+    if (!ref.mounted || state.journey?.id != journey.id || !state.isActive) {
+      return;
+    }
+    ref.read(backendOfflineProvider.notifier).setOffline(false);
     _stopTimers();
     await _positionsSub?.cancel();
     _positionsSub = null;
@@ -438,6 +442,7 @@ class JourneyController extends Notifier<JourneyState> {
               batteryPercent: battery,
               batteryLow: battery <= config.batteryLowPercent,
               location: point,
+              fixAt: ref.read(locationServiceProvider).fixAt,
             ),
           );
     } on CloudFailure {

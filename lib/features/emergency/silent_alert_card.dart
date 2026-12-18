@@ -17,6 +17,8 @@ class SilentAlertCard extends ConsumerWidget {
   const SilentAlertCard({super.key});
 
   Future<void> _standDown(BuildContext context, WidgetRef ref) async {
+    final selected = ref.read(emergencyControllerProvider);
+    final id = selected.incidentId;
     final pin = await showPinDialog(
       context,
       title: 'Enter PIN to stand down',
@@ -25,14 +27,18 @@ class SilentAlertCard extends ConsumerWidget {
           'stop it.',
     );
     if (pin == null || !context.mounted) return;
+    if (ref.read(emergencyControllerProvider).incidentId != id) return;
     final outcome = await ref
         .read(emergencyControllerProvider.notifier)
         .standDownWithPin(pin);
     if (!context.mounted) return;
     final message = switch (outcome) {
-      PinOutcome.standDown => 'Silent alert stopped with PIN.',
+      PinOutcome.standDown =>
+        selected.request == LiveRequest.failed && selected.live == null
+            ? 'Dismissed locally. Server status unknown.'
+            : 'Silent alert stopped with PIN.',
       PinOutcome.wrongPin => 'Incorrect PIN. The silent alert stays active.',
-      _ => 'No silent alert is running.',
+      _ => 'Stand-down not confirmed. Retry.',
     };
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -64,7 +70,11 @@ class SilentAlertCard extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Silent alert active (demo)',
+                    emergency.live != null
+                        ? 'Silent alert active'
+                        : emergency.request == LiveRequest.none
+                        ? 'Silent alert active (demo)'
+                        : 'Silent request',
                     style: textTheme.titleSmall?.copyWith(
                       color: AppColors.tealDark,
                     ),
@@ -74,10 +84,24 @@ class SilentAlertCard extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'A silent SOS is running in the background. No sound or vibration '
-              'was used. Guardians and responders see it in guardian view.',
+              emergency.live?.delivery ??
+                  switch (emergency.request) {
+                    LiveRequest.failed =>
+                      'Request unconfirmed. Check connectivity.',
+                    LiveRequest.sending => 'Waiting for the server.',
+                    LiveRequest.none =>
+                      'Simulated silent SOS. No sound or vibration.',
+                  },
               style: textTheme.bodySmall?.copyWith(height: 1.35),
             ),
+            if (emergency.live == null &&
+                emergency.request == LiveRequest.failed)
+              TextButton(
+                onPressed: ref
+                    .read(emergencyControllerProvider.notifier)
+                    .retrySos,
+                child: const Text('Retry'),
+              ),
             const SizedBox(height: 10),
             Row(
               children: [

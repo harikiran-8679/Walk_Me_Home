@@ -63,3 +63,10 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS band_id text;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS signal integer;
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_pair ON sessions(band_id) WHERE ended_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS one_band_per_journey ON sessions(parent_id) WHERE ended_at IS NULL;
+
+-- Additive upgrade for existing Compose volumes. Old fixes have unknown age.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS fix_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS simulated boolean;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS failed_at timestamptz;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS monitor_hash bytea;
+CREATE UNIQUE INDEX IF NOT EXISTS monitor_links ON invites(monitor_hash) WHERE monitor_hash IS NOT NULL;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/time_format.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/widgets/app_card.dart';
 import '../../domain/services/cloud_service.dart';
@@ -33,6 +34,10 @@ class BandCard extends ConsumerWidget {
               label: const Text('Pair band'),
             ),
           if (active && band.bandId != null) ...[
+            if (band.lat != null)
+              Text(
+                '${band.simulated ? "Simulator coordinates" : "Band GNSS"} · ${fixLabel(band.fixAt, stale: !band.isConnected)}',
+              ),
             Text('${band.bandId} · ${band.monitorStatus}'),
             Text(
               seen == null ? 'Waiting for first packet' : 'Last seen · $seen',

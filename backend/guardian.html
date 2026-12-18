@@ -17,6 +17,11 @@ h1,h2,p{margin:.35rem 0}small,a{color:#006859}li{margin:.6rem 0}
 <script>
 const el=id=>document.getElementById(id), token=location.hash.slice(1);
 const when=t=>t?new Date(t).toLocaleString():'Waiting for first heartbeat';
+function fixLabel(time,now){
+ if(!time)return 'Last known · GPS time unknown';
+ const age=Date.parse(now)-Date.parse(time);
+ return (age>=0&&age<=30000?'Current fix':'Last known · stale GPS')+' · '+when(time);
+}
 function stop(){el('details').remove();el('warning').textContent='Journey ended or link invalid.'}
 async function poll(){
  if(!token)return stop();
@@ -25,18 +30,18 @@ async function poll(){
  if([401,404,422].includes(r.status))return stop();
  if(!r.ok)throw Error();
  const d=await r.json(); el('warning').textContent='Updated '+new Date().toLocaleTimeString();
- el('details').hidden=false;el('status').textContent=d.status.replaceAll('_',' ');
+ el('details').hidden=false;el('status').textContent='Phone · '+d.status.replaceAll('_',' ');
  el('power').textContent='Phone battery · '+(d.battery==null?'Unknown':d.battery+'%');
  el('seen').textContent='Last heartbeat · '+when(d.last_heartbeat);
  const m=el('map');m.removeAttribute('href');
  m.textContent=d.share_location?'Waiting for GPS':'Location sharing off';
- if(d.lat!=null){m.href='https://www.openstreetmap.org/?mlat='+d.lat+'&mlon='+d.lng+'#map=17/'+d.lat+'/'+d.lng;m.textContent='Open map · '+d.lat.toFixed(5)+', '+d.lng.toFixed(5)}
+ if(d.lat!=null){m.href='https://www.openstreetmap.org/?mlat='+d.lat+'&mlon='+d.lng+'#map=17/'+d.lat+'/'+d.lng;m.textContent=fixLabel(d.fix_at,d.server_time)+' · Open map · '+d.lat.toFixed(5)+', '+d.lng.toFixed(5)}
  el('band').textContent=d.band_status?'Band · '+d.band_status+' · '+(d.band_battery??'—')+'% · '+when(d.band_seen):'';
  const gps=el('gps');gps.removeAttribute('href');gps.textContent='';
- if(d.band_lat!=null){gps.href='https://www.openstreetmap.org/?mlat='+d.band_lat+'&mlon='+d.band_lng+'#map=17/'+d.band_lat+'/'+d.band_lng;gps.textContent='Open band GNSS location'}
+ if(d.band_lat!=null){gps.href='https://www.openstreetmap.org/?mlat='+d.band_lat+'&mlon='+d.band_lng+'#map=17/'+d.band_lat+'/'+d.band_lng;gps.textContent=(d.band_simulated?'Simulator coordinates · ':'Band GNSS · ')+fixLabel(d.band_fix_at,d.server_time)+' · Open map'}
  el('subscription').textContent=d.subscribed?'Telegram joined':'Telegram not joined';
  el('events').replaceChildren(...d.events.map(e=>{const li=document.createElement('li');li.textContent=when(e.at)+' · '+e.source+' · '+e.kind.replaceAll('_',' ');return li}));
- }catch{el('warning').textContent='Offline. Last known data may be stale. Retrying…'}
+ }catch{for(const id of ['map','gps'])el(id).textContent=el(id).textContent.replace('Current fix','Last known · offline');el('warning').textContent='Offline. Last known data may be stale. Retrying…'}
  setTimeout(poll,3000)
 }
 poll()

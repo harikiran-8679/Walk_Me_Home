@@ -48,6 +48,9 @@ async def health():
 class PhoneEvent(BaseModel):
     source: Literal['phone','band'] = 'phone'
     event_id: UUID
+    incident: int | None = Field(None, ge=0)
+    fix_at: datetime | None = None
+    trigger: Literal['sos','shake','duress'] = 'sos'
     type: Literal['start', 'heartbeat', 'confirm', 'help', 'resolve', 'sos', 'end']
     battery: int | None = Field(None, ge=0, le=100)
     battery_low: bool = False
@@ -62,20 +65,29 @@ def digest(auth):
 
 
 async def snapshot(db, sid, key):
-    row = await db.fetchrow("""
-        SELECT status, last_heartbeat, received, lat, lng, battery, battery_low,
-               incident, deadline, clock_timestamp() AS server_time
-        FROM sessions WHERE id=$1 AND token_hash=$2 AND ended_at IS NULL
+    # Both device states and their delivery counts come from one MVCC snapshot.
+    rows = await db.fetch("""
+        SELECT s.status,s.last_heartbeat,s.received,s.lat,s.lng,s.battery,s.battery_low,
+          s.incident,s.deadline,s.band_id,s.signal,s.simulated,s.fix_at,s.escalated_at,
+          (SELECT kind FROM timeline t WHERE t.session_id=s.id AND t.incident=s.incident
+            AND kind IN ('button_double','button_long','sos','shake','duress','help')
+            ORDER BY at DESC LIMIT 1) AS trigger,
+          (SELECT count(DISTINCT chat_id) FROM invites WHERE session_id=p.id) AS subscribers,
+          (SELECT count(*) FROM deliveries d WHERE d.session_id=s.id AND d.incident=s.incident
+            AND d.kind=s.status AND sent_at IS NOT NULL) AS sent,
+          (SELECT count(*) FROM deliveries d WHERE d.session_id=s.id AND d.incident=s.incident
+            AND d.kind=s.status AND sent_at IS NULL AND failed_at IS NOT NULL) AS failed,
+          statement_timestamp() AS server_time
+        FROM sessions p JOIN sessions s ON s.id=p.id OR s.parent_id=p.id
+        WHERE p.id=$1 AND p.token_hash=$2 AND p.ended_at IS NULL AND s.ended_at IS NULL
+        ORDER BY s.parent_id NULLS FIRST
     """, sid, key)
-    if not row:
+    if not rows:
         raise HTTPException(404)
-    band = await db.fetchrow("""
-        SELECT band_id,signal,last_heartbeat,lat,lng,battery,battery_low,status,
-            incident,deadline,(SELECT kind FROM timeline t WHERE t.session_id=b.id
-            AND t.incident=b.incident AND kind IN ('button_double','button_long') LIMIT 1) AS button
-        FROM sessions b WHERE parent_id=$1 AND ended_at IS NULL
-    """, sid)
-    return dict(row, speed=SPEED, band=dict(band) if band else None)
+    band = dict(rows[1]) if len(rows)>1 else None
+    if band:
+        band['button'] = band['trigger'] if band['trigger'] in ('button_double','button_long') else None
+    return dict(rows[0], speed=SPEED, band=band)
 
 
 @app.get('/sessions/{sid}')
@@ -112,21 +124,24 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
         if not fresh or kind == 'start':
             return await snapshot(db, sid, key)
         now = await db.fetchval('SELECT clock_timestamp()')
-        status = await advance(db, row, now)
         if kind == 'end':
             await db.execute("UPDATE sessions SET ended_at=$2,status='ended' WHERE parent_id=$1",sid,now)
             await db.execute("""
                 UPDATE sessions SET ended_at=$2,status='ended' WHERE id=$1
             """, sid, now)
             return {'status': 'ended'}
+        status = await advance(db, row, now)
         if kind in ('help','confirm','resolve') and event.source=='band':
             band = await db.fetchrow("SELECT * FROM sessions WHERE parent_id=$1 FOR UPDATE",sid)
             if not band:
                 raise HTTPException(404)
+            if event.incident is not None and event.incident != band['incident']:
+                raise HTTPException(409, 'Band incident changed')
             current = await advance(db,band,now)
             child = band['id']
             if kind=='help' and current=='confirming':
                 await db.execute("UPDATE sessions SET status='tier1',escalated_at=$2 WHERE id=$1",child,now)
+                await emit(db,child,'help','walker')
                 await emit(db,child,'tier1',TIERS[0][2])
             elif ((kind=='confirm' and current=='confirming') or
                   (kind=='resolve' and current.startswith('tier'))):
@@ -134,16 +149,19 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
                 await db.execute("UPDATE sessions SET status='pending',deadline=NULL,escalated_at=NULL WHERE id=$1",child)
                 await emit(db,child,kind,'walker')
             return await snapshot(db,sid,key)
+        if kind in ('help','confirm','resolve') and event.incident is not None and event.incident != row['incident']:
+            raise HTTPException(409, 'Phone incident changed')
         if kind == 'sos' and not status.startswith('tier'):
             await db.execute('''UPDATE sessions SET status='tier1', escalated_at=$2,
                  incident=incident+CASE WHEN status='confirming' THEN 0 ELSE 1 END
                  WHERE id=$1''',sid,now)
-            await emit(db,sid,'sos','walker')
+            await emit(db,sid,event.trigger,'walker')
             await emit(db,sid,'tier1',TIERS[0][2])
         elif kind == 'help' and status == 'confirming':
             await db.execute("""
                 UPDATE sessions SET status='tier1',escalated_at=$2 WHERE id=$1
             """, sid, now)
+            await emit(db, sid, 'help', 'walker')
             await emit(db, sid, 'tier1', TIERS[0][2])
         elif kind in ('heartbeat', 'confirm', 'resolve'):
             # Automatic pings cannot answer a human safety prompt.
@@ -154,8 +172,13 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
             reset = status in ('pending', 'battery_died') or kind != 'heartbeat'
             if kind != 'heartbeat':
                 await emit(db, sid, kind, 'walker')
+            fix = event.fix_at
+            if fix and (fix.tzinfo is None or fix > now):
+                fix = None
+            if row['fix_at'] and (not fix or fix < row['fix_at']):
+                event.lat = event.lng = None
             await db.execute("""
-                UPDATE sessions SET received=received+1, last_heartbeat=$2,
+                UPDATE sessions SET fix_at=CASE WHEN $5::float IS NULL THEN fix_at ELSE $8 END, received=received+1, last_heartbeat=$2,
                     battery=$3,battery_low=$4,lat=coalesce($5,lat),lng=coalesce($6,lng),
                     status=CASE WHEN $7 THEN 'watching' ELSE status END,
                     deadline=CASE WHEN $7 THEN NULL ELSE deadline END,
@@ -163,7 +186,7 @@ async def write_session(sid: UUID, event: PhoneEvent, authorization: str = Heade
                 WHERE id=$1
             """, sid, now, event.battery, event.battery_low or
                 (event.battery is not None and event.battery <= 10),
-                event.lat, event.lng, reset)
+                event.lat, event.lng, reset, fix)
         return await snapshot(db, sid, key)
 
 
@@ -175,6 +198,7 @@ class BandEvent(BaseModel):
     battery: int = Field(ge=0, le=100)
     signal: int
     ts: datetime
+    simulated: bool = False
 
 
 @app.post('/band-events')
@@ -223,7 +247,9 @@ async def guardian_page():
 @app.get('/guardian/status')
 async def guardian_status(authorization: str = Header()):
     row = await app.state.pool.fetchrow("""
-        SELECT s.status,s.battery,s.last_heartbeat,i.share_location,
+        SELECT s.status,s.battery,s.last_heartbeat,i.share_location,clock_timestamp() AS server_time,
+          CASE WHEN i.share_location THEN s.fix_at END AS fix_at,
+          CASE WHEN i.share_location THEN b.fix_at END AS band_fix_at,b.simulated AS band_simulated,
           b.status AS band_status,b.battery AS band_battery,b.last_heartbeat AS band_seen,
           CASE WHEN i.share_location THEN b.lat END AS band_lat,
           CASE WHEN i.share_location THEN b.lng END AS band_lng,
@@ -233,7 +259,7 @@ async def guardian_status(authorization: str = Header()):
           (SELECT coalesce(json_agg(json_build_object('kind',kind,'at',at,'source',CASE WHEN session_id=s.id THEN 'phone' ELSE 'band' END)
             ORDER BY at,kind),'[]')::text FROM timeline WHERE session_id IN (s.id,b.id)) AS events
         FROM sessions s JOIN invites i ON s.id=i.session_id LEFT JOIN sessions b ON b.parent_id=s.id
-        WHERE i.digest=$1 AND s.ended_at IS NULL
+        WHERE (i.digest=$1 OR i.monitor_hash=$1) AND s.ended_at IS NULL
     """, digest(authorization))
     if not row:
         raise HTTPException(404)

@@ -49,7 +49,10 @@ class GuardianViewScreen extends ConsumerWidget {
     final startedAt = live ? emergency.startedAt : last?.startedAt;
     final endedAt = live ? emergency.endedAt : last?.endedAt;
     final location = live
-        ? (journey.isActive ? journey.position : null) ?? emergency.location
+        ? emergency.live != null
+              ? emergency.live!.location
+              : (journey.isActive ? journey.position : null) ??
+                    emergency.location
         : last?.location;
     final tiers = live
         ? emergency.tiersActivated
@@ -80,8 +83,9 @@ class GuardianViewScreen extends ConsumerWidget {
                   Text('What guardians see', style: textTheme.headlineSmall),
                   const SizedBox(height: 4),
                   Text(
-                    'Demo preview of the guardian alert screen. All deliveries '
-                    'are simulated.',
+                    emergency.live == null
+                        ? 'Demo preview. Listed deliveries are simulated.'
+                        : 'In-app preview · ${emergency.live!.delivery}. SMS and 112 are simulated.',
                     style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: 14),
@@ -100,6 +104,8 @@ class GuardianViewScreen extends ConsumerWidget {
                       guardians: guardians,
                       location: location,
                       liveGps: journey.live,
+                      fixAt: emergency.live?.fixAt,
+                      simulated: emergency.live?.simulated ?? false,
                       route: journey.route,
                       live: emergency.phase == EmergencyPhase.active,
                     ),
@@ -113,7 +119,11 @@ class GuardianViewScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
                     const _AudioCard(),
                     const SizedBox(height: 12),
-                    TierTimeline(activated: tiers, kind: kind),
+                    TierTimeline(
+                      activated: tiers,
+                      kind: kind,
+                      server: emergency.live != null,
+                    ),
                     const SizedBox(height: 12),
                     DispatchList(
                       dispatches: dispatches,
@@ -370,13 +380,16 @@ class _LocationCard extends StatelessWidget {
     required this.guardians,
     required this.location,
     required this.liveGps,
+    required this.fixAt,
+    required this.simulated,
     required this.route,
     required this.live,
   });
 
   final List<Guardian> guardians;
   final GeoPoint? location;
-  final bool liveGps;
+  final bool liveGps, simulated;
+  final DateTime? fixAt;
   final List<GeoPoint> route;
   final bool live;
 
@@ -414,7 +427,11 @@ class _LocationCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            live ? 'Live map and location' : 'Last known location',
+            liveGps
+                ? '${simulated ? "Simulator · " : ""}${fixLabel(fixAt, stale: !live)}'
+                : live
+                ? 'Live map and location'
+                : 'Last known location',
             style: textTheme.titleSmall,
           ),
           const SizedBox(height: 6),

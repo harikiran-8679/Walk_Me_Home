@@ -36,6 +36,7 @@ services:
     <<: *service
     environment:
       <<: *database
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     command: python -u worker.py
 volumes:

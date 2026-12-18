@@ -14,3 +14,10 @@ String formatRemaining(Duration? remaining) {
   final minutes = (seconds / 60).ceil();
   return '$minutes min';
 }
+
+String fixLabel(DateTime? fix, {bool stale = false}) {
+  if (fix == null) return 'Last known · GPS time unavailable';
+  final age = DateTime.now().difference(fix);
+  final old = stale || age.isNegative || age > const Duration(seconds: 30);
+  return '${old ? "Last known · stale GPS" : "Current GPS"} · ${DateFormat('HH:mm:ss').format(fix.toLocal())}';
+}

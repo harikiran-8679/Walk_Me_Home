@@ -206,3 +206,78 @@ def test_live_sos_escalation_and_replay(client):
         assert client.send_event('sos',event_id=event_id).json()['status']=='tier1'
     assert client.sql("SELECT count(*) FROM timeline WHERE kind='tier1'")==1
     assert client.send_event('resolve',battery=90).json()['status']=='watching'
+
+
+def test_offline_phone_band_sos_and_independent_stand_down(client, monkeypatch):
+    from band import pairing_code
+    key = secrets.token_hex(32)
+    monkeypatch.setenv('BAND_KEYS', 'demo='+key)
+    c = client
+    c.send_event('heartbeat', battery=86)
+    assert c.post(c.url+'/pair', json={
+        'band_id':'demo', 'code':pairing_code('demo')}).is_success
+    assert silence(c, 31) == 'confirming'
+
+    # Only the band posts from here through the first two escalations.
+    headers = {'X-API-Key':key, 'Idempotency-Key':str(uuid4())}
+    body = dict(band_id='demo', type='button_long', battery=65, signal=-70,
+                lat=17.2, lng=78.3, ts='2026-01-01T00:00:00Z', simulated=True)
+    assert c.post('/band-events', headers=headers,json=body).json()['paired']
+    assert c.post('/band-events', headers=headers,json=body).json()['duplicate']
+    before = c.get(c.url).json()
+    assert before['received']==1 and before['status']=='confirming'
+    assert before['band']['status']=='tier1' and before['band']['simulated']
+    c.sql("UPDATE sessions SET deadline=now()-interval '11 seconds' WHERE parent_id IS NULL")
+    c.tick()
+    both = c.get(c.url).json()
+    assert both['status']=='tier2' and both['band']['status']=='tier1'
+    assert c.send_event('resolve',source='band',incident=42).status_code==409
+    after = c.send_event('resolve', source='band',incident=1).json()
+    assert after['status']=='tier2' and after['band']['status']=='pending'
+    assert c.send_event('resolve', incident=1).json()['status']=='watching'
+    assert c.send_event('sos',trigger='shake').json()['incident']==2
+    assert c.send_event('resolve',incident=1).status_code==409
+    assert c.get(c.url).json()['status']=='tier1'
+    assert c.send_event('end').is_success
+    c.tick()
+    assert c.sql("SELECT count(*) FROM sessions WHERE ended_at IS NULL")==0
+
+
+def test_telegram_delivery_retry_permissions_and_fix_age(client,monkeypatch):
+    import telegram
+    c=client
+    monkeypatch.setenv('PUBLIC_BASE_URL','https://example.org')
+    monkeypatch.setenv('TELEGRAM_BOT_TOKEN',secrets.token_urlsafe(32))
+    token=c.post(c.url+'/invite?share_location=false').json()['token']
+    c.send_event('heartbeat',battery=80,lat=17,lng=78,fix_at='2025-01-02T00:00:00Z')
+    snapshot=c.send_event('heartbeat',battery=79,lat=16,lng=77,fix_at='2024-01-02T00:00:00Z').json()
+    assert snapshot['lat']==17 and snapshot['fix_at'].startswith('2025-01-02')
+    assert c.send_event('sos',trigger='duress').is_success
+    sent=[]
+    async def process(ok):
+        async def send(chat,text):
+            sent.append(text)
+            return ok
+        async with app.state.pool.acquire() as db:
+            msg={'chat':{'id':72,'type':'private'},'text':'/start '+token}
+            if not sent:
+                assert await telegram.join(db,msg,new_only=True)
+            assert not await telegram.join(db,msg,new_only=True)
+            await telegram.deliver(db,send)
+    c.portal.call(process,False)
+    assert c.get(c.url).json()['failed']==1
+    c.sql('UPDATE deliveries SET next_attempt=now()')
+    c.portal.call(process,True)
+    c.portal.call(process,True)
+    assert len(sent)==2 and sent[0]==sent[1]
+    assert all(s in sent[-1] for s in ['Tier 1','Phone','Silent SOS','79%','Last heartbeat','Event:', 'simulated'])
+    state=c.get(c.url).json()
+    assert state['sent']==1 and state['failed']==0
+    link=sent[0].split('/guardian#')[1].split()[0]
+    assert link!=token
+    headers={'Authorization':'Bearer '+link}
+    result=c.get('/guardian/status',headers=headers).json()
+    assert result['lat'] is None and result['fix_at'] is None
+    assert c.get(c.url,headers=headers).status_code==404
+    c.send_event('end')
+    assert c.get('/guardian/status',headers=headers).status_code==404

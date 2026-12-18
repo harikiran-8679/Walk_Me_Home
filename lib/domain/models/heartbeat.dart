@@ -27,11 +27,18 @@ class HeartbeatPing {
     required this.sessionId,
     required this.batteryPercent,
     this.action = PhoneAction.heartbeat,
+    this.target,
+    this.eventId,
+    this.fixAt,
+    this.trigger,
     this.batteryLow = false,
     this.location,
   });
 
   final PhoneAction action;
+  final LiveIncident? target;
+  final String? eventId, trigger;
+  final DateTime? fixAt;
   final String sessionId;
   final int batteryPercent;
 
@@ -51,6 +58,8 @@ class HeartbeatSnapshot {
     required this.batteryLow,
     required this.updatedAt,
     this.lastReceivedAt,
+    this.liveIncidents,
+    this.fixAt,
     this.lastLocation,
   });
 
@@ -66,6 +75,10 @@ class HeartbeatSnapshot {
   final bool batteryLow;
   final DateTime updatedAt;
   final DateTime? lastReceivedAt;
+  final DateTime? fixAt;
+
+  /// Null on the in-process demo monitor, empty when Live has no incident.
+  final List<LiveIncident>? liveIncidents;
   final GeoPoint? lastLocation;
 }
 
@@ -103,4 +116,55 @@ class DeadManSignal {
   final DateTime? lastHeartbeatAt;
   final int batteryPercent;
   final GeoPoint? lastLocation;
+}
+
+/// One device's incident in a server snapshot. Phone and band counters are independent.
+class LiveIncident {
+  const LiveIncident({
+    required this.sessionId,
+    required this.source,
+    required this.number,
+    required this.status,
+    required this.trigger,
+    required this.sent,
+    required this.failed,
+    required this.subscribers,
+    this.deadline,
+    this.location,
+    this.fixAt,
+    this.simulated = false,
+    this.escalatedAt,
+  });
+  final String sessionId, source, status, trigger;
+  final int number, sent, failed, subscribers;
+  final DateTime? deadline, fixAt, escalatedAt;
+  final GeoPoint? location;
+  final bool simulated;
+  String get id => '$sessionId:$source:$number';
+  bool get band => source == 'band';
+  int get tier => switch (status) {
+    'tier1' => 1,
+    'tier2' => 2,
+    'tier3' => 3,
+    _ => 0,
+  };
+  int get priority => tier > 0
+      ? 3
+      : status == 'confirming'
+      ? 2
+      : 1;
+  String get label => band ? 'GSM band' : 'Phone';
+  String get stage => tier > 0
+      ? 'Server Tier $tier'
+      : status == 'confirming'
+      ? 'Awaiting confirmation'
+      : 'Battery notice';
+  String get delivery {
+    if (subscribers == 0) return 'Telegram · No subscribed guardians';
+    if (failed > 0) {
+      return 'Telegram · $sent of $subscribers accepted, $failed failed. Retry pending.';
+    }
+    if (sent == 0) return 'Telegram · Awaiting delivery confirmation';
+    return 'Telegram · $sent of $subscribers accepted by Telegram';
+  }
 }

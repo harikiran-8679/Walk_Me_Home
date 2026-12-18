@@ -19,6 +19,7 @@ abstract interface class LocationService {
   Stream<GeoPoint> get positions;
   GeoPoint? get currentPosition;
   double? get accuracyMeters;
+  DateTime? get fixAt;
   List<GeoPoint> get route;
 
   /// Only simulated walks have a predetermined path.

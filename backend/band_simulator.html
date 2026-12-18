@@ -11,8 +11,8 @@ button{background:#006859;color:white;margin:.4rem 0;cursor:pointer}.alert{backg
 <label>Band ID<input id="band" value="band01"></label>
 <label>API key<input type="password" id="key" autocomplete="off"></label>
 <button id="pair">Show pairing code</button><output id="code"></output>
-<label>Latitude<input type="number" id="lat" value="17.385" step="any"></label>
-<label>Longitude<input type="number" id="lng" value="78.4867" step="any"></label>
+<label>Simulated latitude<input type="number" id="lat" value="17.385" step="any"></label>
+<label>Simulated longitude<input type="number" id="lng" value="78.4867" step="any"></label>
 <label>Battery %<input type="number" id="battery" value="80" min="0" max="100"></label>
 <label>Signal dBm<input type="number" id="signal" value="-67"></label>
 <button id="toggle">Start heartbeats</button>
@@ -33,7 +33,7 @@ el('pair').onclick=async()=>{
 el('key').oninput=()=>el('code').textContent='';
 async function send(type){
  if(type==='battery_low')el('battery').value=8;
- const data={band_id:el('band').value,type,ts:new Date().toISOString()};
+ const data={simulated:true,band_id:el('band').value,type,ts:new Date().toISOString()};
  for(const field of ['lat','lng','battery','signal'])data[field]=el(field).valueAsNumber;
  try{
  const r=await fetch('/band-events',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-API-Key':el('key').value,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(data)});

@@ -55,8 +55,7 @@ class RemoteCloudService implements CloudService {
   String? _token;
   Timer? _timer;
   DateTime? _lastResponse;
-  String? _incident;
-  bool _bandAlarm = false;
+  final _notified = <String>{};
   final _bands = StreamController<WearableStatus>.broadcast();
   WearableStatus _band = const WearableStatus(
     connection: BandConnection.disconnected,
@@ -133,7 +132,7 @@ class RemoteCloudService implements CloudService {
     }
     _speed = registered['speed'] == 5 ? 5 : 1;
     _session = session.id;
-    _incident = null;
+    _notified.clear();
     _lastResponse = null;
     _latest = null;
     _timer = Timer.periodic(
@@ -160,13 +159,29 @@ class RemoteCloudService implements CloudService {
   @override
   Future<void> recordHeartbeat(HeartbeatPing ping) async {
     final id = ping.sessionId;
-    if (id != _session) return;
-    final bandAction = _bandAlarm && ping.action != PhoneAction.heartbeat;
+    if (id != _session) {
+      if (ping.action != PhoneAction.heartbeat) throw const CloudFailure();
+      return;
+    }
+    final target = ping.target;
+    final control =
+        ping.action != PhoneAction.heartbeat && ping.action != PhoneAction.sos;
+    if (control && target == null && _latest?.liveIncidents?.length != 1) {
+      throw const CloudFailure();
+    }
+    if (target != null && target.sessionId != id) throw const CloudFailure();
+    final selected = control
+        ? target ?? _latest?.liveIncidents?.singleOrNull
+        : null;
+    final bandAction = selected?.band ?? false;
     final percent = await battery();
-    if (_session != id) return;
+    if (_session != id) throw const CloudFailure();
     final body = {
-      'event_id': const Uuid().v4(),
+      'event_id': ping.eventId ?? const Uuid().v4(),
       'type': ping.action.name,
+      if (selected != null) 'incident': selected.number,
+      if (ping.trigger != null) 'trigger': ping.trigger,
+      if (ping.fixAt != null) 'fix_at': ping.fixAt!.toUtc().toIso8601String(),
       'source': bandAction ? 'band' : 'phone',
       'battery': percent,
       'battery_low': percent != null && percent <= 10,
@@ -174,8 +189,13 @@ class RemoteCloudService implements CloudService {
     };
     try {
       final data = await _request('/sessions/$id', body);
-      if (_session != id) return;
+      if (_session != id) throw const CloudFailure();
       _accept(id, data);
+      final ack = bandAction ? data['band'] : data;
+      if ((ping.action == PhoneAction.sos || ping.action == PhoneAction.help) &&
+          !['tier1', 'tier2', 'tier3'].contains(ack?['status'])) {
+        throw const CloudFailure();
+      }
       if ((ping.action == PhoneAction.confirm ||
               ping.action == PhoneAction.resolve) &&
           (bandAction
@@ -192,13 +212,49 @@ class RemoteCloudService implements CloudService {
   void _accept(String id, Map<String, dynamic> data) {
     final now = DateTime.parse(data['server_time']);
     if (_lastResponse?.isAfter(now) ?? false) return;
-    _lastResponse = now;
     final last = DateTime.tryParse(data['last_heartbeat'] ?? '');
-    if (last == null) return;
-    final missed = now.difference(last).inSeconds ~/ (10 ~/ speed);
+    final missed = last == null
+        ? 0
+        : now.difference(last).inSeconds ~/ (10 ~/ speed);
+    final band = data['band'] as Map<String, dynamic>?;
+    final incidents = <LiveIncident>[];
+    void collect(Map<String, dynamic> row, String source) {
+      final status = row['status'] as String;
+      if (![
+        'confirming',
+        'battery_died',
+        'tier1',
+        'tier2',
+        'tier3',
+      ].contains(status)) {
+        return;
+      }
+      incidents.add(
+        LiveIncident(
+          sessionId: id,
+          source: source,
+          number: row['incident'],
+          status: status,
+          trigger: row['trigger'] ?? row['button'] ?? 'silence',
+          subscribers: row['subscribers'] ?? 0,
+          sent: row['sent'] ?? 0,
+          failed: row['failed'] ?? 0,
+          simulated: row['simulated'] == true,
+          fixAt: DateTime.tryParse(row['fix_at'] ?? ''),
+          escalatedAt: DateTime.tryParse(row['escalated_at'] ?? ''),
+          deadline: DateTime.tryParse(row['deadline'] ?? ''),
+          location: row['lat'] == null ? null : GeoPoint.fromJson(row),
+        ),
+      );
+    }
+
+    collect(data, 'phone');
+    if (band != null) collect(band, 'band');
     final snapshot = HeartbeatSnapshot(
       sessionId: id,
       receivedCount: data['received'],
+      liveIncidents: List.unmodifiable(incidents),
+      fixAt: DateTime.tryParse(data['fix_at'] ?? ''),
       missedCount: missed,
       missedThreshold: 3,
       batteryPercent: data['battery'] ?? -1,
@@ -207,9 +263,6 @@ class RemoteCloudService implements CloudService {
       lastReceivedAt: last,
       lastLocation: data['lat'] == null ? null : GeoPoint.fromJson(data),
     );
-    _latest = snapshot;
-    _updates.add(snapshot);
-    final band = data['band'] as Map<String, dynamic>?;
     if (band != null) {
       final seen = DateTime.tryParse(band['last_heartbeat'] ?? '');
       final connected =
@@ -219,6 +272,8 @@ class RemoteCloudService implements CloudService {
             ? BandConnection.connected
             : BandConnection.disconnected,
         bandId: band['band_id'],
+        fixAt: DateTime.tryParse(band['fix_at'] ?? ''),
+        simulated: band['simulated'] == true,
         signal: band['signal'],
         lat: (band['lat'] as num?)?.toDouble(),
         lng: (band['lng'] as num?)?.toDouble(),
@@ -228,48 +283,35 @@ class RemoteCloudService implements CloudService {
       );
       _bands.add(_band);
     }
-    bool alert(Map<String, dynamic>? s) =>
-        s != null && !['pending', 'watching'].contains(s['status']);
-    if (!alert(data) && !alert(band)) {
-      _incident = null;
-      _bandAlarm = false;
-      return;
+    _lastResponse = now;
+    _latest = snapshot;
+    _updates.add(snapshot);
+    for (final incident in incidents) {
+      if (!_notified.add(incident.id)) continue;
+      final seen = incident.band ? _band.updatedAt : last;
+      _signals.add(
+        DeadManSignal(
+          sessionId: id,
+          at: now,
+          fromBand: incident.band,
+          kind: incident.status == 'battery_died'
+              ? DeadManSignalKind.batteryDied
+              : DeadManSignalKind.needsConfirmation,
+          bandButton: incident.band ? (band?['button']) : null,
+          missedHeartbeats: seen == null
+              ? 0
+              : max(0, now.difference(seen).inSeconds ~/ (10 ~/ speed)),
+          lastHeartbeatAt: seen,
+          confirmRemaining: incident.status == 'confirming'
+              ? incident.deadline?.difference(now)
+              : Duration.zero,
+          batteryPercent: incident.band
+              ? _band.batteryPercent ?? -1
+              : snapshot.batteryPercent,
+          lastLocation: incident.location,
+        ),
+      );
     }
-    if (_incident != null) {
-      final active = _bandAlarm ? band : data;
-      if (alert(active) && _incident == '$_bandAlarm:${active!['incident']}') {
-        return;
-      }
-      _incident = null;
-      return;
-    }
-    _bandAlarm = alert(band) && !alert(data);
-    final source = _bandAlarm ? band! : data;
-    final status = source['status'] as String;
-    _incident = '$_bandAlarm:${source['incident']}';
-    final deadline = DateTime.tryParse(source['deadline'] ?? '');
-    _signals.add(
-      DeadManSignal(
-        sessionId: id,
-        kind: status == 'battery_died'
-            ? DeadManSignalKind.batteryDied
-            : DeadManSignalKind.needsConfirmation,
-        at: now,
-        fromBand: _bandAlarm,
-        bandButton: source["button"],
-        missedHeartbeats: max(3, missed),
-        lastHeartbeatAt: _bandAlarm ? _band.updatedAt : last,
-        confirmRemaining: status == 'confirming'
-            ? deadline!.difference(now)
-            : Duration.zero,
-        batteryPercent: _bandAlarm
-            ? _band.batteryPercent ?? -1
-            : snapshot.batteryPercent,
-        lastLocation: _bandAlarm && _band.lat != null
-            ? GeoPoint(_band.lat!, _band.lng!)
-            : snapshot.lastLocation,
-      ),
-    );
   }
 
   @override
@@ -283,14 +325,14 @@ class RemoteCloudService implements CloudService {
       'event_id': const Uuid().v4(),
     });
     if (ended['status'] != 'ended') throw const CloudFailure();
-    _clear();
+    if (_session == sessionId) _clear();
   }
 
   void _clear() {
     _timer?.cancel();
     _session = null;
     _token = null;
-    _bandAlarm = false;
+    _notified.clear();
     _band = const WearableStatus(connection: BandConnection.disconnected);
     if (!_bands.isClosed) _bands.add(_band);
     _latest = null;

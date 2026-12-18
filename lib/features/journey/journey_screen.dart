@@ -204,6 +204,13 @@ class JourneyScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (state.live)
+                    Text(
+                      fixLabel(
+                        ref.read(locationServiceProvider).fixAt,
+                        stale: stale,
+                      ),
+                    ),
                   if (state.locationError case final error?) ...[
                     _NoticeCard(
                       icon: Icons.location_off_outlined,

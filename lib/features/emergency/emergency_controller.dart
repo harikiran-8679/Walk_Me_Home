@@ -41,12 +41,17 @@ enum EmergencyPhase {
 }
 
 /// Result of a PIN entry on the cancel or stand-down prompt.
+enum LiveRequest { none, sending, failed }
+
 enum PinOutcome { cancelled, duress, standDown, wrongPin, ignored }
 
 /// Emergency state shown by the emergency screen, Home, and guardian view.
 class EmergencyState {
   const EmergencyState({
     this.phase = EmergencyPhase.idle,
+    this.live,
+    this.concurrent = const [],
+    this.request = LiveRequest.none,
     this.kind,
     this.trigger,
     this.silent = false,
@@ -64,6 +69,9 @@ class EmergencyState {
   });
 
   final EmergencyPhase phase;
+  final LiveIncident? live;
+  final List<LiveIncident> concurrent;
+  final LiveRequest request;
   final AlertKind? kind;
   final AlertTrigger? trigger;
   final bool silent;
@@ -106,6 +114,7 @@ class EmergencyState {
 
   EmergencyState copyWith({
     EmergencyPhase? phase,
+    LiveRequest? request,
     int? secondsLeft,
     List<EscalationTier>? tiersActivated,
     List<AlertDispatch>? dispatches,
@@ -116,6 +125,9 @@ class EmergencyState {
   }) {
     return EmergencyState(
       phase: phase ?? this.phase,
+      live: live,
+      concurrent: concurrent,
+      request: request ?? this.request,
       kind: kind,
       trigger: trigger,
       silent: silent,
@@ -157,7 +169,8 @@ class EmergencyController extends Notifier<EmergencyState> {
   DeadManSignal? _pendingSignal;
   String? _alertId;
   int _runToken = 0;
-  Future<bool>? _activation;
+  final _dismissed = <String>{};
+  final _inFlight = <String>{};
   DateTime? _alertStartedAt;
   DateTime? _tier1At;
 
@@ -174,7 +187,24 @@ class EmergencyController extends Notifier<EmergencyState> {
     _wearableSub = wearable is InteractiveBand
         ? wearable.events.listen(_onWearableEvent)
         : null;
-    _cloudSub = cloud.deadManSignals.listen(_onDeadManSignal);
+    _cloudSub = cloud.deadManSignals.listen((signal) {
+      if (cloud.latestHeartbeat?.liveIncidents == null) {
+        _onDeadManSignal(signal);
+      }
+    });
+    final updates = cloud.heartbeatUpdates.listen(_syncLive);
+    ref.onDispose(updates.cancel);
+    ref.listen(journeyControllerProvider.select((s) => s.live && s.isActive), (
+      before,
+      active,
+    ) {
+      if (before == true && !active) {
+        _stopRunningWork();
+        _dismissed.clear();
+        _pendingSignal = null;
+        state = const EmergencyState();
+      }
+    });
     _motionSub = motion.gForce.listen(
       _onGForce,
       onError: (Object _, StackTrace _) {},
@@ -241,16 +271,19 @@ class EmergencyController extends Notifier<EmergencyState> {
   FutureOr<PinOutcome> standDownWithPin(String pin) {
     if (state.phase != EmergencyPhase.active) return PinOutcome.ignored;
     if (pin != AppConstants.normalPin) return PinOutcome.wrongPin;
-    if (ref.read(appModeProvider) == AppMode.live &&
-        ref.read(journeyControllerProvider).isActive) {
-      final incident = state.incidentId;
-      return _resolveRemote().then((ok) {
-        if (!ok || !ref.mounted || state.incidentId != incident) {
-          return PinOutcome.ignored;
-        }
-        _resolve();
-        return PinOutcome.standDown;
-      });
+    final target = state.live;
+    if (target != null) {
+      return _remoteAction(
+        PhoneAction.resolve,
+        target: target,
+      ).then((ok) => ok ? PinOutcome.standDown : PinOutcome.ignored);
+    }
+    if (state.request == LiveRequest.sending) return PinOutcome.ignored;
+    if (state.request == LiveRequest.failed) {
+      // Dismiss only this unconfirmed local request. Never resolve a device
+      // incident without a device and incident number from the server.
+      state = const EmergencyState();
+      return PinOutcome.standDown;
     }
     _resolve();
     return PinOutcome.standDown;
@@ -261,6 +294,10 @@ class EmergencyController extends Notifier<EmergencyState> {
   Future<void> confirmSafe() async {
     if (state.phase != EmergencyPhase.confirming) return;
     if (ref.read(journeyControllerProvider).phoneSilent) return;
+    if (state.live != null) {
+      await _remoteAction(PhoneAction.confirm, target: state.live);
+      return;
+    }
     final signal = _pendingSignal;
     final config = ref.read(safetyConfigProvider);
 
@@ -300,40 +337,175 @@ class EmergencyController extends Notifier<EmergencyState> {
     _applyBandLed(LedPattern.idle);
   }
 
-  Future<bool> _resolveRemote() async {
-    await _activation;
-    if (!ref.mounted) return false;
-    return _remoteAction(PhoneAction.resolve);
+  // Live escalation belongs to the server. Only the visible countdown ticks
+  // locally. Never infer a delivery or activate another tier from a timer.
+  void _syncLive(HeartbeatSnapshot snapshot) {
+    final all = snapshot.liveIncidents;
+    if (all == null || !ref.mounted) return;
+    final journey = ref.read(journeyControllerProvider);
+    if (!journey.isActive || journey.journey?.id != snapshot.sessionId) return;
+    final visible = all.where((item) => !_dismissed.contains(item.id)).toList();
+    if (visible.isEmpty) {
+      if (state.phase == EmergencyPhase.resolved) return;
+      if (state.live != null) {
+        _stopRunningWork();
+        if (state.isActive) {
+          _resolve();
+        } else {
+          state = EmergencyState(lastIncident: state.lastIncident);
+        }
+      }
+      return;
+    }
+    // An active tier takes priority over a pending prompt or battery notice.
+    // Keep an equally urgent incident selected while the user enters a PIN.
+    var primary = visible.first;
+    for (final item in visible) {
+      if (item.priority > primary.priority ||
+          (item.priority == primary.priority && item.id == state.live?.id)) {
+        primary = item;
+      }
+    }
+    // A low-battery notice must not cancel a manual SOS in progress.
+    if (primary.status == 'battery_died' &&
+        (state.isPending || state.request != LiveRequest.none)) {
+      return;
+    }
+    final same = state.live?.id == primary.id;
+    final notice = primary.status == 'battery_died';
+    final confirming = primary.status == 'confirming';
+    final trigger = switch (primary.trigger) {
+      'button_double' => AlertTrigger.bandDoublePress,
+      'button_long' => AlertTrigger.bandLongPress,
+      'sos' => AlertTrigger.inAppSos,
+      'shake' => AlertTrigger.shake,
+      'duress' => AlertTrigger.duressPin,
+      _ => AlertTrigger.deadManSwitch,
+    };
+    final silent = trigger == AlertTrigger.duressPin || notice;
+    final kind = notice
+        ? AlertKind.batteryDied
+        : trigger == AlertTrigger.deadManSwitch
+        ? AlertKind.deadManSwitch
+        : silent
+        ? AlertKind.silentSos
+        : AlertKind.sos;
+    _stopRunningWork();
+    _pendingSignal = null;
+    _alertId = primary.id;
+    final now = DateTime.now();
+    if (confirming && primary.deadline != null) {
+      _deadline = now.add(primary.deadline!.difference(snapshot.updatedAt));
+      _startTicker();
+    }
+    final changed = !same || state.live?.status != primary.status;
+    state = EmergencyState(
+      live: primary,
+      concurrent: visible.where((i) => i.id != primary.id).toList(),
+      phase: notice
+          ? EmergencyPhase.notice
+          : confirming
+          ? EmergencyPhase.confirming
+          : EmergencyPhase.active,
+      incidentId: primary.id,
+      kind: kind,
+      trigger: trigger,
+      silent: silent,
+      secondsLeft: _secondsLeft(now),
+      tiersActivated: EscalationTier.values.take(primary.tier).toList(),
+      startedAt:
+          primary.escalatedAt ??
+          (same ? state.startedAt : null) ??
+          snapshot.updatedAt,
+      location: primary.location,
+      lastIncident: state.lastIncident,
+      log: [
+        if (same) ...state.log,
+        if (changed)
+          EventLogEntry(
+            id: _uuid.v4(),
+            at: snapshot.updatedAt.toLocal(),
+            type: EventLogType.cloud,
+            message: '${primary.label} · Server ${primary.status}',
+            silent: silent,
+          ),
+      ],
+    );
   }
 
-  Future<bool> _remoteAction(PhoneAction action) async {
-    if (ref.read(appModeProvider) != AppMode.live) return false;
+  Future<bool> _remoteAction(
+    PhoneAction action, {
+    LiveIncident? target,
+    String? eventId,
+    String? trigger,
+  }) async {
     final journey = ref.read(journeyControllerProvider);
-    if (!journey.isActive || journey.phoneSilent) return false;
+    if (!journey.live || !journey.isActive || journey.phoneSilent) return false;
+    final id = journey.journey!.id;
+    final key = target?.id ?? eventId!;
+    if (!_inFlight.add(key)) return false;
+    final cloud = ref.read(cloudServiceProvider);
     try {
-      await ref
-          .read(cloudServiceProvider)
-          .recordHeartbeat(
-            HeartbeatPing(
-              sessionId: journey.journey!.id,
-              batteryPercent: journey.batteryPercent,
-              location: journey.position,
-              action: action,
-            ),
-          );
+      await cloud.recordHeartbeat(
+        HeartbeatPing(
+          sessionId: id,
+          batteryPercent: journey.batteryPercent,
+          location: journey.position,
+          fixAt: ref.read(locationServiceProvider).fixAt,
+          action: action,
+          target: target,
+          eventId: eventId,
+          trigger: trigger,
+        ),
+      );
+      if (!ref.mounted ||
+          ref.read(journeyControllerProvider).journey?.id != id) {
+        return false;
+      }
+      final latest = cloud.latestHeartbeat;
+      if (latest != null) _syncLive(latest);
       return true;
     } on CloudFailure {
-      if (ref.mounted) {
+      if (ref.mounted &&
+          ref.read(journeyControllerProvider).journey?.id == id) {
         ref.read(backendOfflineProvider.notifier).setOffline(true);
+        if (state.incidentId == key) {
+          state = state.copyWith(request: LiveRequest.failed);
+        }
       }
       return false;
+    } finally {
+      _inFlight.remove(key);
     }
+  }
+
+  void retrySos() {
+    if (state.live != null || state.request != LiveRequest.failed) return;
+    state = state.copyWith(request: LiveRequest.sending);
+    _submitSos();
+  }
+
+  void _submitSos() {
+    unawaited(
+      _remoteAction(
+        PhoneAction.sos,
+        eventId: state.incidentId,
+        trigger: state.silent
+            ? 'duress'
+            : state.trigger == AlertTrigger.shake
+            ? 'shake'
+            : 'sos',
+      ),
+    );
   }
 
   /// Answer the dead-man prompt by asking for help straight away.
   void sendHelpNow() {
     if (state.phase != EmergencyPhase.confirming) return;
-    _activation = _remoteAction(PhoneAction.help);
+    if (state.live != null) {
+      unawaited(_remoteAction(PhoneAction.help, target: state.live));
+      return;
+    }
     _activate(
       kind: AlertKind.deadManSwitch,
       trigger: AlertTrigger.deadManSwitch,
@@ -373,6 +545,9 @@ class EmergencyController extends Notifier<EmergencyState> {
         state.phase != EmergencyPhase.resolved) {
       return;
     }
+    if (state.live != null && state.phase == EmergencyPhase.notice) {
+      _dismissed.add(state.live!.id);
+    }
     final endedAt = state.endedAt ?? DateTime.now();
     final incident = _buildIncident(
       endedAt: endedAt,
@@ -384,6 +559,8 @@ class EmergencyController extends Notifier<EmergencyState> {
     _shakeDetector.reset();
     state = EmergencyState(phase: EmergencyPhase.idle, lastIncident: incident);
     _applyBandLed(LedPattern.idle);
+    final latest = ref.read(cloudServiceProvider).latestHeartbeat;
+    if (latest != null) _syncLive(latest);
   }
 
   // ---------------------------------------------------------------------------
@@ -567,11 +744,20 @@ class EmergencyController extends Notifier<EmergencyState> {
     _alertId = alertId;
     final location = state.location ?? _currentLocation();
     if (ref.read(appModeProvider) == AppMode.live &&
-        ref.read(journeyControllerProvider).isActive &&
-        trigger != AlertTrigger.bandDoublePress &&
-        trigger != AlertTrigger.bandLongPress &&
-        trigger != AlertTrigger.deadManSwitch) {
-      _activation = _remoteAction(PhoneAction.sos);
+        ref.read(journeyControllerProvider).isActive) {
+      state = EmergencyState(
+        phase: EmergencyPhase.active,
+        request: LiveRequest.sending,
+        incidentId: alertId,
+        kind: kind,
+        trigger: trigger,
+        silent: silent,
+        location: location,
+        startedAt: now,
+        lastIncident: state.lastIncident,
+      );
+      _submitSos();
+      return;
     }
 
     state = EmergencyState(
@@ -722,9 +908,10 @@ class EmergencyController extends Notifier<EmergencyState> {
     _shakeDetector.reset();
     _alertStartedAt = null;
     _tier1At = null;
-    final summary =
-        '${state.kind?.label ?? 'Alert'} ended by walker with PIN. Escalation '
-        'stopped. ${state.dispatches.length} simulated deliveries recorded.';
+    final summary = state.live != null
+        ? 'Server confirmed stand-down for ${state.live!.label}.'
+        : '${state.kind?.label ?? 'Alert'} ended by walker with PIN. Escalation '
+              'stopped. ${state.dispatches.length} simulated deliveries recorded.';
     final log = [
       ...state.log,
       _entry(
@@ -783,6 +970,8 @@ class EmergencyController extends Notifier<EmergencyState> {
           trigger: trigger,
           silent: kind == AlertKind.silentSos,
         );
+      } else if (state.live != null) {
+        state = state.copyWith(secondsLeft: 0);
       } else if (state.phase == EmergencyPhase.confirming) {
         _activate(
           kind: AlertKind.deadManSwitch,

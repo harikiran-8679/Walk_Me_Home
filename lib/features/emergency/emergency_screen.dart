@@ -62,14 +62,18 @@ class EmergencyScreen extends ConsumerWidget {
   }
 
   Future<void> _standDown(BuildContext context, WidgetRef ref) async {
+    final selected = ref.read(emergencyControllerProvider);
     final pin = await showPinDialog(
       context,
       title: 'Enter PIN to stand down',
       message:
-          'This stops the alert and escalation. Only demo PIN 1234 is accepted '
-          'here.',
+          'This applies to ${selected.live?.label ?? "this alert"} only. Use demo PIN 1234.',
     );
     if (pin == null || !context.mounted) return;
+    if (ref.read(emergencyControllerProvider).incidentId !=
+        selected.incidentId) {
+      return;
+    }
     final outcome = await ref
         .read(emergencyControllerProvider.notifier)
         .standDownWithPin(pin);
@@ -89,7 +93,13 @@ class EmergencyScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmSafe(BuildContext context, WidgetRef ref) async {
+    final id = ref.read(emergencyControllerProvider).incidentId;
     await ref.read(emergencyControllerProvider.notifier).confirmSafe();
+    if (context.mounted &&
+        ref.read(emergencyControllerProvider).live != null &&
+        ref.read(emergencyControllerProvider).incidentId != id) {
+      return;
+    }
     if (!context.mounted) return;
     if (ref.read(emergencyControllerProvider).phase != EmergencyPhase.idle) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -122,6 +132,9 @@ class EmergencyScreen extends ConsumerWidget {
   }
 
   String _titleFor(EmergencyState state) {
+    if (state.request != LiveRequest.none && state.live == null) {
+      return 'SOS request';
+    }
     return switch (state.phase) {
       EmergencyPhase.idle => 'Emergency',
       EmergencyPhase.pendingCancel => 'SOS ready',
@@ -164,7 +177,41 @@ class EmergencyScreen extends ConsumerWidget {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                children: _content(context, ref, state),
+                children: [
+                  if (state.live != null &&
+                      state.phase != EmergencyPhase.resolved) ...[
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${state.live!.label} · ${state.live!.stage} · ${ref.read(cloudServiceProvider).speed}×',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (!state.isConfirming) Text(state.live!.delivery),
+                          if (state.request == LiveRequest.failed)
+                            const Text(
+                              'Action not confirmed. Check the current incident before retrying.',
+                            ),
+                          if (state.live?.escalatedAt case final at?)
+                            Text(
+                              'Tier 1 started at ${at.toLocal().toString().substring(11, 19)}',
+                            ),
+                          if (ref.watch(backendOfflineProvider))
+                            const Text(
+                              'Connection interrupted. Last confirmed state shown.',
+                            ),
+                          for (final other in state.concurrent)
+                            Text('Also open · ${other.label} · ${other.stage}'),
+                          if (state.concurrent.isNotEmpty)
+                            const Text('Each incident needs its own response.'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  ..._content(context, ref, state),
+                ],
               ),
             ),
             const Padding(
@@ -371,7 +418,9 @@ class EmergencyScreen extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'seconds to answer',
+                      state.live != null && state.secondsLeft == 0
+                          ? 'Waiting for server update'
+                          : 'seconds to answer',
                       style: textTheme.titleSmall?.copyWith(
                         color: AppColors.orangeText,
                       ),
@@ -382,9 +431,7 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'The cloud monitor missed your heartbeats and the phone has gone '
-              'silent. If you do not answer, the no-response alert starts and '
-              'help is called.',
+              'The monitor missed ${state.live?.label.toLowerCase() ?? "phone"} heartbeats. If you do not answer, escalation starts.',
               style: textTheme.bodyMedium?.copyWith(height: 1.4),
             ),
             const SizedBox(height: 16),
@@ -428,6 +475,31 @@ class EmergencyScreen extends ConsumerWidget {
   ) {
     final textTheme = Theme.of(context).textTheme;
     final kind = state.kind ?? AlertKind.sos;
+    if (state.live == null && state.request != LiveRequest.none) {
+      final failed = state.request == LiveRequest.failed;
+      return [
+        AppCard(
+          color: AppColors.orangeSoft,
+          child: Text(
+            failed
+                ? 'SOS not confirmed. Check your connection and retry. No delivery is confirmed.'
+                : 'Sending SOS to server… Waiting for confirmation.',
+          ),
+        ),
+        if (failed) ...[
+          FilledButton(
+            onPressed: ref.read(emergencyControllerProvider.notifier).retrySos,
+            child: const Text('Retry SOS'),
+          ),
+          TextButton(
+            onPressed: () => _standDown(context, ref),
+            child: const Text(
+              'Dismiss locally with PIN · server state unknown',
+            ),
+          ),
+        ],
+      ];
+    }
     final trigger = state.trigger?.label ?? 'Trigger';
     final bannerColor = state.silent ? AppColors.navy : AppColors.alertRed;
     final location = state.location;
@@ -490,7 +562,11 @@ class EmergencyScreen extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 12),
-      TierTimeline(activated: state.tiersActivated, kind: kind),
+      TierTimeline(
+        activated: state.tiersActivated,
+        kind: kind,
+        server: state.live != null,
+      ),
       const SizedBox(height: 12),
       if (location != null)
         AppCard(
@@ -498,7 +574,12 @@ class EmergencyScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Shared location', style: textTheme.titleSmall),
+              Text(
+                state.live == null
+                    ? 'Shared location'
+                    : fixLabel(state.live!.fixAt),
+                style: textTheme.titleSmall,
+              ),
               const SizedBox(height: 6),
               Text(
                 '${location.lat.toStringAsFixed(5)}, '
@@ -509,20 +590,23 @@ class EmergencyScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Live location link (simulated) and audio clip (simulated) are '
-                'included in the alert.',
+                state.live == null
+                    ? 'Simulated location link and audio clip.'
+                    : state.live!.simulated
+                    ? 'Simulator-generated band coordinates.'
+                    : 'Visible only to guardians with location access.',
                 style: textTheme.bodySmall?.copyWith(height: 1.35),
               ),
             ],
           ),
         ),
       if (location != null) const SizedBox(height: 12),
-      DispatchList(dispatches: state.dispatches),
+      if (state.live == null) DispatchList(dispatches: state.dispatches),
       const SizedBox(height: 12),
       FilledButton.icon(
         onPressed: () => context.go(AppRoutes.guardianView),
         icon: const Icon(Icons.visibility_outlined),
-        label: const Text('Open guardian view'),
+        label: const Text('Guardian preview (simulated)'),
       ),
       const SizedBox(height: 10),
       OutlinedButton.icon(
@@ -567,14 +651,12 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Low battery was flagged before the phone went silent. Guardians '
-              'received a battery notice. No alarm, 112 alert, or volunteer '
-              'alert was sent.',
+              'Low battery was flagged before the ${state.live?.label.toLowerCase() ?? "phone"} went silent. No alarm was raised.',
               style: textTheme.bodyMedium?.copyWith(height: 1.4),
             ),
             const SizedBox(height: 6),
             Text(
-              'Demo only: nothing was really sent.',
+              state.live?.delivery ?? 'Demo only: nothing was really sent.',
               style: textTheme.bodySmall?.copyWith(
                 color: AppColors.orangeText,
                 fontWeight: FontWeight.w600,
@@ -584,10 +666,11 @@ class EmergencyScreen extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 12),
-      DispatchList(
-        dispatches: state.dispatches,
-        title: 'Battery notice deliveries (simulated)',
-      ),
+      if (state.live == null)
+        DispatchList(
+          dispatches: state.dispatches,
+          title: 'Battery notice deliveries (simulated)',
+        ),
       const SizedBox(height: 12),
       EventLogCard(entries: state.log),
       const SizedBox(height: 12),
@@ -642,16 +725,20 @@ class EmergencyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'The delivery list is simulated. Telegram delivery is handled separately by the server.',
+              state.live == null ? 'The delivery list is simulated.' : 'Server escalation stopped. SMS, 112 and volunteer dispatch are simulated.',
               style: textTheme.bodySmall?.copyWith(color: AppColors.navyMuted),
             ),
           ],
         ),
       ),
       const SizedBox(height: 12),
-      TierTimeline(activated: state.tiersActivated, kind: kind),
+      TierTimeline(
+        activated: state.tiersActivated,
+        kind: kind,
+        server: state.live != null,
+      ),
       const SizedBox(height: 12),
-      DispatchList(dispatches: state.dispatches),
+      if (state.live == null) DispatchList(dispatches: state.dispatches),
       const SizedBox(height: 12),
       EventLogCard(entries: state.log, limit: 12),
       const SizedBox(height: 12),

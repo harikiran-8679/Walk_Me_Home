@@ -34,6 +34,8 @@ class MockLocationService implements LocationService {
   @override
   GeoPoint get currentPosition => _current;
   @override
+  DateTime? get fixAt => null;
+  @override
   double? get accuracyMeters => null;
   @override
   List<GeoPoint> get route => _route;

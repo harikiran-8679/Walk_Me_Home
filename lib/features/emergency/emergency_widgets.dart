@@ -9,8 +9,14 @@ import '../../domain/models/incident.dart';
 
 /// Shows the three response tiers and which ones are active.
 class TierTimeline extends StatelessWidget {
-  const TierTimeline({super.key, required this.activated, required this.kind});
+  const TierTimeline({
+    super.key,
+    required this.activated,
+    required this.kind,
+    this.server = false,
+  });
 
+  final bool server;
   final List<EscalationTier> activated;
   final AlertKind kind;
 
@@ -44,10 +50,17 @@ class TierTimeline extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Response timeline', style: textTheme.titleSmall),
+          Text(
+            server ? 'Server escalation' : 'Response timeline',
+            style: textTheme.titleSmall,
+          ),
           const SizedBox(height: 12),
           for (final tier in EscalationTier.values)
-            _TierRow(tier: tier, isActive: activated.contains(tier)),
+            _TierRow(
+              server: server,
+              tier: tier,
+              isActive: activated.contains(tier),
+            ),
         ],
       ),
     );
@@ -55,7 +68,12 @@ class TierTimeline extends StatelessWidget {
 }
 
 class _TierRow extends StatelessWidget {
-  const _TierRow({required this.tier, required this.isActive});
+  final bool server;
+  const _TierRow({
+    required this.server,
+    required this.tier,
+    required this.isActive,
+  });
 
   final EscalationTier tier;
   final bool isActive;
@@ -89,13 +107,21 @@ class _TierRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tier.detail,
+                  server
+                      ? switch (tier) {
+                          EscalationTier.tier1 => 'Telegram for subscribed guardians. SMS and 112 simulated.',
+                          EscalationTier.tier2 =>
+                            '300 m volunteer dispatch simulated.',
+                          EscalationTier.tier3 =>
+                            '500 m volunteer and fixed response simulated.',
+                        }
+                      : tier.detail,
                   style: textTheme.bodySmall?.copyWith(height: 1.35),
                 ),
                 if (isActive) ...[
                   const SizedBox(height: 2),
                   Text(
-                    'Active',
+                    server ? 'Recorded by server' : 'Active',
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.tealDark,
                       fontWeight: FontWeight.w600,

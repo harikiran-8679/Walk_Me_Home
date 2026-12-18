@@ -52,13 +52,17 @@ async def ingest(db, event, eid, key):
     now = await db.fetchval('SELECT clock_timestamp()')
     status = await advance(db,row,now)
     sid = row['id']
+    fix = event.ts if event.ts.tzinfo and event.ts <= now else None
+    update_fix = not row['fix_at'] or (fix is not None and fix >= row['fix_at'])
     await db.execute("""
-        UPDATE sessions SET last_heartbeat=$2,battery=$3,battery_low=$4,lat=$5,lng=$6,
+        UPDATE sessions SET last_heartbeat=$2,battery=$3,battery_low=$4,lat=coalesce($5,lat),lng=coalesce($6,lng),
+        fix_at=CASE WHEN $5::float IS NULL THEN fix_at ELSE $8 END,
+        simulated=CASE WHEN $5::float IS NULL THEN simulated ELSE $9 END,
         signal=$7,received=received+1,
         status=CASE WHEN status IN ('pending','battery_died') THEN 'watching' ELSE status END
         WHERE id=$1
     """,sid,now,event.battery,event.battery<=10 or event.type=='battery_low',
-        event.lat,event.lng,event.signal)
+        event.lat if update_fix else None,event.lng if update_fix else None,event.signal,fix,event.simulated)
     if event.type in ('button_double','button_long') and not status.startswith('tier'):
         await db.execute("""
             UPDATE sessions SET status='tier1',escalated_at=$2,

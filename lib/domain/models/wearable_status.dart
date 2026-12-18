@@ -13,12 +13,16 @@ class WearableStatus {
     this.lat,
     this.lng,
     this.monitorStatus,
+    this.fixAt,
+    this.simulated = false,
   });
 
   final BandConnection connection;
   final int? batteryPercent;
   final DateTime? updatedAt;
   final bool isMock;
+  final DateTime? fixAt;
+  final bool simulated;
   final String? bandId, monitorStatus;
   final int? signal;
   final double? lat, lng;
