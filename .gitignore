@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local backend credentials
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+.venv/

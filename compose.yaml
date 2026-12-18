@@ -1,0 +1,37 @@
+x-service: &service
+  build: ./backend
+  restart: unless-stopped
+  environment: &database
+    PGHOST: db
+    PGUSER: walker
+    PGDATABASE: walker
+    PGPASSWORD: ${POSTGRES_PASSWORD:?create .env first}
+  depends_on:
+    db:
+      condition: service_healthy
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: walker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?create .env first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "walker"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    <<: *service
+    environment:
+      <<: *database
+      BAND_KEYS: ${BAND_KEYS:-}
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *service
+    command: python -u worker.py
+volumes:
+  pgdata:
